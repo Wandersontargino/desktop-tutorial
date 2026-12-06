@@ -1,10 +1,10 @@
-import {getChatGPTUser} from '@/app/chatgpt-auth';
-import {hasAdminAccess} from '@/lib/admin-access';
+import {getSessionUser} from '@/lib/owner-session';
+import {hasAdminAccess} from '@/lib/owner-session';
 import {PUBLIC_SUPPLIER_PRODUCTS,publicProductPrice} from '@/lib/suppliers';
 export const dynamic='force-dynamic';
 export async function GET(request:Request){
- const user=await getChatGPTUser();if(!user)return Response.json({error:'Entre para consultar referências públicas de materiais.'},{status:401});
- if(!await hasAdminAccess(request,user.userId))return Response.json({error:'Desbloqueie a área interna para consultar custos.'},{status:403});
+ const user=await getSessionUser(request);if(!user)return Response.json({error:'Entre para consultar referências públicas de materiais.'},{status:401});
+ if(!await hasAdminAccess(request))return Response.json({error:'Desbloqueie a área interna para consultar custos.'},{status:403});
  const checkedAt=new Date().toISOString(),date=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Fortaleza',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  const products=await Promise.all(PUBLIC_SUPPLIER_PRODUCTS.map(async item=>{
   try{

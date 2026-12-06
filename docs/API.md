@@ -2,7 +2,7 @@
 
 ## API do Site privado
 
-As rotas `/api/*` pertencem ao próprio Site. A identidade é obtida pelo gateway autenticado; não existe token de administrador embutido no JavaScript. As gravações exigem a sessão administrativa válida e conferem a origem. O GitHub guarda a fonte, não a base de clientes.
+As rotas `/api/*` pertencem à própria plataforma (Cloudflare Workers + D1). A identidade é a sessão própria do dono: login com e-mail + PIN em `/login` (cookie HttpOnly de 12h; primeiro acesso define o PIN; cinco falhas bloqueiam por 15 minutos). Sem sessão, as APIs protegidas respondem 401 e a interface redireciona para `/login`. As gravações exigem também o desbloqueio interno de 10 min (modo apresentação protegido) e conferem a origem. Rotas públicas: `/p/*` (token do link), `POST /api/leads/intake` (token de integração) e `/api/auth/*`. O GitHub guarda a fonte, não a base de clientes. Deploy: `docs/DEPLOY-CLOUDFLARE.md`.
 
 | Método / rota | Finalidade | Contrato principal |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ As rotas `/api/*` pertencem ao próprio Site. A identidade é obtida pelo gatewa
 | GET `/p/{token}` | Proposta pública compartilhável | Somente-leitura, sem login; registra a abertura; link revogado/expirado mostra página neutra |
 | GET `/api/development/workspace` | Baixar projeto para Claude Code | ZIP de código da versão publicada; exige identidade e sessão administrativa válida; resposta privada sem cache |
 
-Estados relevantes: 400 para validação, 401 sem identidade, 403 sem sessão administrativa/origem recusada, 409 para conflito de revisão e 413 para tamanho excedido. Os endpoints de alteração não são uma API pública aberta a terceiros. Integrações externas exigem autenticação e autorização próprias; não reutilizar cookies ou credenciais em código-fonte.
+Estados relevantes: 400 para validação, 401 sem sessão de login, 403 sem desbloqueio interno/origem recusada, 409 para conflito de revisão, 413 para tamanho excedido e 429 para bloqueio por tentativas de PIN. Os endpoints de alteração não são uma API pública aberta a terceiros. Integrações externas exigem autenticação e autorização próprias; não reutilizar cookies ou credenciais em código-fonte.
 
 ## Entrada automática de leads
 

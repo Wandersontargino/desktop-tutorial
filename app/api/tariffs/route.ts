@@ -1,9 +1,9 @@
-import {getChatGPTUser} from '@/app/chatgpt-auth';
+import {getSessionUser} from '@/lib/owner-session';
 import {officialAgent} from '@/lib/official-fio-b';
 import {ordinaryResidentialTariffs} from '@/lib/official-energy-tariff';
 export const dynamic='force-dynamic';
 export async function GET(request:Request){
- if(!await getChatGPTUser())return Response.json({error:'Autenticação necessária.'},{status:401});
+ if(!await getSessionUser(request))return Response.json({error:'Autenticação necessária.'},{status:401});
  const agent=new URL(request.url).searchParams.get('agent')||'Equatorial PA';
  if(!/^[\p{L}\p{N} ._-]{2,70}$/u.test(agent))return Response.json({error:'Distribuidora inválida.'},{status:400});
  const url=new URL('https://dadosabertos.aneel.gov.br/api/3/action/datastore_search');

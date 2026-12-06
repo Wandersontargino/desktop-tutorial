@@ -7,7 +7,7 @@ import {deflateRawSync} from 'node:zlib';
 const ROOT_FILES=new Set(['README.md','CLAUDE.md','AGENTS.md','ABRIR_COOPSUN_COM_IA.cmd',
   'package.json','pnpm-lock.yaml','pnpm-workspace.yaml','.gitignore','.npmrc',
   'cloudflare-env.d.ts','components.json','drizzle.config.ts','eslint.config.mjs',
-  'next.config.ts','postcss.config.mjs','tsconfig.json','vite.config.ts']);
+  'next.config.ts','postcss.config.mjs','tsconfig.json','vite.config.ts','wrangler.jsonc']);
 const SOURCE_DIRECTORIES=/^(app|components|db|drizzle|docs|hooks|lib|scripts|tests|vendor|worker)\//;
 const SOURCE_EXTENSION=/\.(?:[cm]?js|[cm]?ts|tsx|jsx|css|json|md|ya?ml|sql|txt|cmd|sh|LICENSE)$/i;
 const SENSITIVE_PARTS=/(?:^|\/)(?:\.env[^/]*|\.dev\.vars[^/]*|\.git|\.wrangler|\.sites-runtime|node_modules|uploads?|backups?|tmp|outputs|work)(?:\/|$)/i;

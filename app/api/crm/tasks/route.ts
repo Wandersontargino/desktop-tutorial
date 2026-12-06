@@ -1,14 +1,14 @@
 import {env} from 'cloudflare:workers';
-import {getChatGPTUser} from '@/app/chatgpt-auth';
-import {hasAdminAccess} from '@/lib/admin-access';
+import {getSessionUser} from '@/lib/owner-session';
+import {hasAdminAccess} from '@/lib/owner-session';
 import {crmTaskCreateSchema,crmTaskUpdateSchema} from '@/lib/validation';
 import {listTasks,createTask,setTaskCompleted,CrmFailure} from '@/lib/crm-server';
 import type {ImportDB} from '@/lib/bill-import-server';
 export const dynamic='force-dynamic';
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 async function adminUser(request:Request){
- const user=await getChatGPTUser();if(!user)return {error:Response.json({error:'Entre com sua conta para ver as tarefas.'},{status:401,headers})};
- if(!await hasAdminAccess(request,user.userId))return {error:Response.json({error:'Desbloqueie a área de administrador com o PIN.'},{status:403,headers})};
+ const user=await getSessionUser(request);if(!user)return {error:Response.json({error:'Entre com sua conta para ver as tarefas.'},{status:401,headers})};
+ if(!await hasAdminAccess(request))return {error:Response.json({error:'Desbloqueie a área de administrador com o PIN.'},{status:403,headers})};
  return {user};
 }
 function fail(e:unknown){return Response.json({error:e instanceof CrmFailure?e.message:'Não foi possível processar as tarefas.'},{status:e instanceof CrmFailure?e.status:503,headers});}
