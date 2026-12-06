@@ -12,9 +12,39 @@ As rotas `/api/*` pertencem ao próprio Site. A identidade é obtida pelo gatewa
 | GET `/api/fio-b` | Consultar componente oficial | `agent`, `group`, `at`, `social`; fonte e vigência na resposta |
 | GET `/api/tariffs` | Consultar tarifa de energia | Ver parâmetros e filtragem em `app/api/tariffs/route.ts` |
 | POST `/api/admin-access` | Autenticar sessão administrativa | Operação interna da interface; não enviar PIN por URL nem versioná-lo |
+| POST `/api/leads/intake` | Entrada automática de leads | Token compartilhado no cabeçalho `x-coopsun-lead-token` (ou `Authorization: Bearer`); cria cliente + proposta rascunho na etapa inicial do funil; `externalId` torna o envio idempotente |
+| GET/POST `/api/proposal-share` | Link público da proposta | Sessão administrativa; cria/regenera/revoga o link somente-leitura e lista aberturas (total e última) |
+| POST `/api/crm/stage` | Mover proposta no funil | `{proposalId,stage,revision}`; revisão otimista; entrar em `proposta_enviada` cria os follow-ups |
+| GET/POST/PATCH `/api/crm/tasks` | Tarefas do funil | Listar (geral ou por proposta), criar e concluir/reabrir tarefas |
+| GET `/p/{token}` | Proposta pública compartilhável | Somente-leitura, sem login; registra a abertura; link revogado/expirado mostra página neutra |
 | GET `/api/development/workspace` | Baixar projeto para Claude Code | ZIP de código da versão publicada; exige identidade e sessão administrativa válida; resposta privada sem cache |
 
 Estados relevantes: 400 para validação, 401 sem identidade, 403 sem sessão administrativa/origem recusada, 409 para conflito de revisão e 413 para tamanho excedido. Os endpoints de alteração não são uma API pública aberta a terceiros. Integrações externas exigem autenticação e autorização próprias; não reutilizar cookies ou credenciais em código-fonte.
+
+## Entrada automática de leads
+
+`POST /api/leads/intake` recebe leads do simulador, do quiz, do Direct ou de cadastro manual. A autenticação usa um token compartilhado configurado **somente no ambiente do servidor**:
+
+- `COOPSUN_LEAD_INTAKE_TOKEN` — segredo compartilhado com o sistema de origem (longo e aleatório, mínimo 24 caracteres; token mais curto deixa a rota em 503). Nunca versionar, nunca expor no navegador. Dez falhas de token em 15 minutos bloqueiam o IP temporariamente (429).
+- `COOPSUN_LEAD_INTAKE_OWNER_ID` — ID da conta proprietária dos registros criados (visível em Configurações → Integração de leads, com o administrador desbloqueado).
+
+Sem essas variáveis a rota responde 503 e nada é gravado. O token vai no cabeçalho `x-coopsun-lead-token` ou `Authorization: Bearer <token>`.
+
+Corpo (aliases em português aceitos: `nome`, `cidade`, `valorConta`, `origem`, `contato`, `idExterno`):
+
+```json
+{"name":"Cliente","city":"Ananindeua • PA","billValue":450,"source":"simulador","contact":"(91) 90000-0000","externalId":"sim-123"}
+```
+
+`source` aceita `simulador`, `quiz`, `direct` ou `manual`. Efeito: reutiliza o perfil quando o contato (e-mail/telefone) já existe na conta, senão cria o cliente; cria a proposta em rascunho na etapa `novo` do funil contendo somente os dados fornecidos. O consumo em kWh não é fornecido pelo lead: ele é estimado a partir do valor da conta e marcado como pendente de conferência (`leadIntake.estimatedConsumption`), junto com fatura, tarifa, custos e irradiação. A chave de idempotência inclui a origem (`source:externalId`): reenviar o mesmo par retorna os mesmos IDs com `replayed:true` e a etapa/status atuais da proposta, sem duplicar. Resposta 201 (ou 200 em replay): `{leadId,clientId,proposalId,replayed,crmStage,status}`.
+
+## Proposta pública compartilhável
+
+Cada proposta pode ter um link `/p/{token}` somente-leitura (token de 32 bytes aleatórios; o servidor guarda apenas o hash SHA-256). A página mostra a apresentação do cliente — sistema, conta decomposta, geração/retorno, financiamento, escopo e condições — montada por lista de permissão: custos internos, margem, comissão, documento, contatos e endereço do cliente, texto bruto da fatura, unidade consumidora, classificação da fatura, itens detalhados e anotações internas nunca entram no objeto público. Links não são gerados para propostas arquivadas, perdidas, simulações demonstrativas ou leads ainda não conferidos. Cada abertura grava uma linha em `proposal_views` (aberturas repetidas em menos de 1 minuto contam uma vez; falha no registro não derruba a página) e atualiza total/última abertura exibidos na interface interna. Regenerar invalida o token anterior e reinicia os contadores; revogar ou expirar mostra uma página neutra, idêntica para qualquer motivo de indisponibilidade; reativar limpa a expiração anterior. A validade exibida conta da emissão do link. A página é `noindex`, sem referrer, e não exige login: o token é a credencial, então trate o link como documento do cliente.
+
+## Funil CRM e tarefas
+
+As propostas ganham `crmStage` (`novo`, `contato`, `proposta_enviada`, `negociacao`, `ganho`, `perdido`) reconciliado com a situação comercial existente: registros antigos sem etapa derivam do status, sem migração de dados. Ao entrar em `proposta_enviada` (pelo funil ou salvando a proposta como Enviada), o servidor cria as tarefas de follow-up dos dias 0 (fim do dia), 1, 3, 7 e 14 do ciclo de envio, com chave de origem única — repetir a operação no mesmo ciclo não duplica; reenviar em outro dia abre um ciclo novo e cancela os pendentes do anterior. Ganhar, perder ou arquivar cancela os follow-ups pendentes. Tarefas manuais têm título, prazo e conclusão; vencidas são destacadas na interface.
 
 ## Campos do estudo energético
 

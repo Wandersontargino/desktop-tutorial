@@ -43,6 +43,8 @@ export const inputSchema=z.object({
  pricing:z.enum(['components','kit']),moduleCost:n(),inverterCost:n(),kitCost:n(),supplier:text(),kitDescription:text(1000),costsConfirmed:z.boolean(),labor:n(),structure:n(),electrical:n(),engineering:n(),freight:n(),
  extras:z.array(z.object({id:text(100),name:text(),quantity:n(0,1e6),unit:n()})).max(100),margin:n(0,90),taxes:n(0,50),commission:n(0,50),commissionBasis:z.enum(['sale','profit']).optional(),minimumProfit:n().optional(),minimumNetMargin:n(0,90).optional(),discount:n(0,90),downPayment:n(),months:n(1,MAX_FINANCING_MONTHS).int(),interest:n(0,20),financeFees:n(),
  inflation:n(0,30),degradation:n(0,10),maintenance:n(0,20),discountRate:n(0,50),replacementYear:n(0,25).int(),replacementCost:n(),validity:n(1,365).int(),notes:text(6000),scope:text(6000),status:z.enum(['Rascunho','Enviada','Negociação','Aprovada','Perdida','Arquivada']),hspConfirmed:z.boolean(),
+ crmStage:z.enum(['novo','contato','proposta_enviada','negociacao','ganho','perdido']).optional(),
+ leadIntake:z.object({source:z.enum(['simulador','quiz','direct','manual']),externalId:text(100),billValue:n(0,1e6),receivedAt:text(40),estimatedConsumption:z.boolean(),pendingFields:z.array(text(60)).max(20)}).nullable().optional(),
 }).superRefine((p,c)=>{
  if(p.selfUseBasis?.confirmed&&(!p.selfUseBasis.source.trim()||Math.abs(p.selfUseBasis.percent-p.selfUse)>.000001))c.addIssue({code:'custom',message:'Confira a fonte e o percentual de uso direto do cenário.',path:['selfUseBasis']});
  if(p.billingAdjustment?.confirmed&&!p.billingAdjustment.source.trim())c.addIssue({code:'custom',message:'Informe a fonte do ajuste entre medição e faturamento.',path:['billingAdjustment']});
@@ -64,6 +66,22 @@ export const tariffSchema=z.object({name:text(),state:text(20),group:text(80),ta
 export const quoteSchema=z.object({systemType:z.enum(['on-grid','hybrid','off-grid']).optional(),materials:z.array(z.object({id:text(100),description:text(300),specification:text(1500),quantity:n(0,1e6),unit:text(40),unitCost:n().nullable(),includedInBase:z.boolean()})).max(100).optional(),supplier:text(),name:text(),modules:n(1,100000).int(),moduleW:n(100,1000),inverterKw:n(0.1,10000),cost:n(1),freight:n(),date:text(10),note:text(2000),example:z.boolean(),
  sourceUrl:z.union([z.literal(''),z.string().max(1500).url().refine(v=>new URL(v).protocol==='https:','Use uma fonte HTTPS.')]).optional(),validUntil:text(10).optional(),priceType:z.enum(['manual','public']).optional(),freightConfirmed:z.boolean().optional(),history:z.array(z.object({date:text(10),cost:n(1),freight:n()})).max(60).optional(),
 });
-export const clientSchema=z.object({name:text().min(1),document:text(40),identityDocument:text(14),phone:text(40),email:text(),city:text(),address:text(800),consumerUnits:z.array(text(100)).max(50),distributor:text(),classification:text(),lastBillReference:text(100),lastBillTotal:n(),recurringBillTotal:n(),lastConsumption:n(0,1e6),averageConsumption:n(0,1e6),peakConsumption:n(0,1e6),sourceFileName:text(300),source:z.enum(['bill','manual'])});
+export const clientSchema=z.object({name:text().min(1),document:text(40),identityDocument:text(14),phone:text(40),email:text(),city:text(),address:text(800),consumerUnits:z.array(text(100)).max(50),distributor:text(),classification:text(),lastBillReference:text(100),lastBillTotal:n(),recurringBillTotal:n(),lastConsumption:n(0,1e6),averageConsumption:n(0,1e6),peakConsumption:n(0,1e6),sourceFileName:text(300),source:z.enum(['bill','manual','lead'])});
 export const recordSchema=z.object({id:z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),kind:z.enum(['proposal','settings','tariff','quote','client']),revision:n(0,1e9).int(),data:z.unknown()});
 export const billImportSchema=z.object({requestId:z.string().uuid(),proposal:inputSchema});
+// Entrada automática de leads. Aceita aliases em português/inglês dos sistemas de origem
+// (simulador, quiz, Direct) e normaliza para o contrato interno.
+export const leadIntakeSchema=z.object({
+ name:z.string().trim().min(1,'Informe o nome do lead.').max(300),
+ city:z.string().trim().min(1,'Informe a cidade do lead.').max(300),
+ billValue:z.number().finite().positive('Informe o valor da conta maior que zero.').max(1e6),
+ source:z.enum(['simulador','quiz','direct','manual']).default('manual'),
+ contact:z.string().trim().max(300).optional().default(''),
+ phone:z.string().trim().max(40).refine(v=>!v||(v.replace(/\D/g,'').length>=8&&v.replace(/\D/g,'').length<=15),'Informe um telefone válido com DDD.').optional().default(''),
+ email:z.union([z.literal(''),z.string().trim().email('Informe um e-mail válido.')]).optional().default(''),
+ externalId:z.string().trim().max(100).optional().default(''),
+}).strict();
+export const crmStageSchema=z.object({proposalId:z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),stage:z.enum(['novo','contato','proposta_enviada','negociacao','ganho','perdido']),revision:n(0,1e9).int()});
+export const crmTaskCreateSchema=z.object({proposalId:z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),title:z.string().trim().min(1,'Informe o título da tarefa.').max(300),dueAt:z.string().datetime({offset:true})});
+export const crmTaskUpdateSchema=z.object({id:z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),completed:z.boolean()});
+export const proposalShareSchema=z.object({proposalId:z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),action:z.enum(['create','regenerate','revoke','enable']),expiresInDays:n(1,365).int().nullable().optional()});
