@@ -1,7 +1,7 @@
 import {DEFAULT_INPUT,calculate,type SolarInput} from './solar.ts';
 import {roundMoney} from './fiscal.ts';
 import type {BillReading,BillHistory} from './bill.ts';
-export type ClientProfile={name:string;document:string;identityDocument:string;phone:string;email:string;city:string;address:string;consumerUnits:string[];distributor:string;classification:string;lastBillReference:string;lastBillTotal:number;recurringBillTotal:number;lastConsumption:number;averageConsumption:number;peakConsumption:number;sourceFileName:string;source:'bill'|'manual'};
+export type ClientProfile={name:string;document:string;identityDocument:string;phone:string;email:string;city:string;address:string;consumerUnits:string[];distributor:string;classification:string;lastBillReference:string;lastBillTotal:number;recurringBillTotal:number;lastConsumption:number;averageConsumption:number;peakConsumption:number;sourceFileName:string;source:'bill'|'manual'|'lead'};
 export const normalizeUnit=(s:string)=>s.replace(/\D/g,'');
 export function fullDocument(s:string){if(/[*xX]/.test(s))return '';const value=s.replace(/\D/g,'');return [11,14].includes(value.length)?value:'';}
 export function recentHistory(bill:BillReading):BillHistory[]{

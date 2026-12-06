@@ -8,6 +8,13 @@
       "when": 1793280427346,
       "tag": "0000_smooth_frog_thor",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796556493706,
+      "tag": "0001_redundant_prism",
+      "breakpoints": true
     }
   ]
 }

@@ -9,6 +9,9 @@ import {materialCostSummary,type MaterialItem} from './materials.ts';
 export type Extra={id:string;name:string;quantity:number;unit:number};
 export type Load={id:string;name:string;quantity:number;watts:number;hours:number;days:number;duty:number};
 export const loadConsumption=(loads:Load[])=>loads.reduce((s,l)=>s+l.quantity*l.watts/1000*l.hours*l.days*l.duty/100,0);
+export type CrmStage='novo'|'contato'|'proposta_enviada'|'negociacao'|'ganho'|'perdido';
+export type LeadSource='simulador'|'quiz'|'direct'|'manual';
+export type LeadIntakeInfo={source:LeadSource;externalId:string;billValue:number;receivedAt:string;estimatedConsumption:boolean;pendingFields:string[]};
 export type SolarInput={
  inverterReadings?:{reference:string;start:string;end:string;generationKwh:number;source:string;confirmed:boolean}[];
  selfUseBasis?:{kind:'assumption'|'inverter';percent:number;source:string;reference:string;confirmed:boolean}|null;
@@ -41,6 +44,7 @@ export type SolarInput={
  margin:number;taxes:number;commission:number;commissionBasis?:CommissionBasis;minimumProfit?:number;minimumNetMargin?:number;discount:number;downPayment:number;months:number;interest:number;financeFees:number;
  inflation:number;degradation:number;maintenance:number;discountRate:number;replacementYear:number;replacementCost:number;validity:number;
  notes:string;scope:string;status:string;hspConfirmed:boolean;
+ crmStage?:CrmStage;leadIntake?:LeadIntakeInfo|null;
 };
 export const MONTHS=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 export const DAYS=[31,28,31,30,31,30,31,31,30,31,30,31];
@@ -58,6 +62,7 @@ export const DEFAULT_INPUT:SolarInput={
  pricing:'components',moduleCost:390,inverterCost:4200,kitCost:12000,supplier:'',kitDescription:'',costsConfirmed:false,labor:110,structure:75,electrical:800,engineering:1000,freight:450,extras:[],
  margin:25,taxes:0,commission:0,discount:0,downPayment:0,months:84,interest:1.49,financeFees:0,inflation:4,degradation:0.5,maintenance:0.5,discountRate:8,replacementYear:12,replacementCost:4000,validity:15,
  notes:'Valores sujeitos à vistoria e à confirmação das condições de instalação.',scope:'Projeto e homologação; fornecimento de equipamentos; instalação; materiais elétricos previstos; configuração do monitoramento.',status:'Rascunho',hspConfirmed:false,
+ crmStage:'novo',leadIntake:null,
 };
 export function fioFactor(year:number,regime:string,post2028:number){
  if(regime==='legacy'&&year<=2045)return 0;

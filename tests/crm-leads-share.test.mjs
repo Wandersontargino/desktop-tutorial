@@ -1,0 +1,124 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {leadIntakeSchema,inputSchema} from '../lib/validation.ts';
+import {normalizeLeadPayload,draftProposalFromLead} from '../lib/lead-intake.ts';
+import {createLead} from '../lib/lead-intake-server.ts';
+import {stageFromStatus,statusForStage,reconcileCrm,followupTasks,funnelCounts} from '../lib/crm.ts';
+import {ensureFollowups,moveStage,listTasks,createTask,setTaskCompleted} from '../lib/crm-server.ts';
+import {createShare,setShareEnabled,resolveShare,getShare} from '../lib/proposal-share-server.ts';
+import {publicProposalData} from '../lib/proposal-share.ts';
+import {DEFAULT_INPUT,calculate} from '../lib/solar.ts';
+
+function database(){
+ const sql=new DatabaseSync(':memory:');
+ sql.exec(`CREATE TABLE solar_records(id TEXT PRIMARY KEY,owner_id TEXT,kind TEXT,payload TEXT,revision INTEGER,created_at TEXT,updated_at TEXT);
+ CREATE TABLE lead_intakes(id TEXT PRIMARY KEY,owner_id TEXT,external_id TEXT,source TEXT,payload TEXT,client_id TEXT,proposal_id TEXT,created_at TEXT);
+ CREATE UNIQUE INDEX lead_intakes_owner_external ON lead_intakes(owner_id,external_id);
+ CREATE TABLE proposal_shares(id TEXT PRIMARY KEY,owner_id TEXT,proposal_id TEXT,token_hash TEXT,enabled INTEGER,expires_at TEXT,view_count INTEGER,last_viewed_at TEXT,created_at TEXT,updated_at TEXT);
+ CREATE UNIQUE INDEX proposal_shares_token_hash ON proposal_shares(token_hash);
+ CREATE UNIQUE INDEX proposal_shares_owner_proposal ON proposal_shares(owner_id,proposal_id);
+ CREATE TABLE proposal_views(id TEXT PRIMARY KEY,share_id TEXT,proposal_id TEXT,viewed_at TEXT);
+ CREATE TABLE crm_tasks(id TEXT PRIMARY KEY,owner_id TEXT,proposal_id TEXT,client_id TEXT,title TEXT,due_at TEXT,completed_at TEXT,source_key TEXT,created_at TEXT,updated_at TEXT);
+ CREATE UNIQUE INDEX crm_tasks_owner_source ON crm_tasks(owner_id,source_key);`);
+ class Statement{constructor(query){this.query=query;this.values=[];}bind(...values){this.values=values;return this;}async first(){return sql.prepare(this.query).get(...this.values)||null;}async all(){return {results:sql.prepare(this.query).all(...this.values)};}run(){return {meta:sql.prepare(this.query).run(...this.values)};}}
+ return {sql,prepare:q=>new Statement(q),batch:async statements=>{sql.exec('BEGIN');try{const results=statements.map(s=>s.run());sql.exec('COMMIT');return results;}catch(e){sql.exec('ROLLBACK');throw e;}}};
+}
+const lead=(over={})=>({name:'Cliente Fictício',city:'Ananindeua • PA',billValue:450,source:'simulador',contact:'',phone:'(91) 90000-0000',email:'cliente@example.com',externalId:'sim-1',...over});
+const count=(db,table)=>db.sql.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+
+test('validação do lead aceita aliases e rejeita conta zerada ou origem inválida',()=>{
+ const parsed=leadIntakeSchema.safeParse(normalizeLeadPayload({nome:'Ana',cidade:'Belém • PA',valorConta:300,origem:'simulator',contato:'ana@example.com',idExterno:'x1'}));
+ assert.equal(parsed.success,true);assert.equal(parsed.data.source,'simulador');assert.equal(parsed.data.billValue,300);
+ assert.equal(leadIntakeSchema.safeParse(normalizeLeadPayload({name:'Ana',city:'Belém',billValue:0,source:'quiz'})).success,false);
+ assert.equal(leadIntakeSchema.safeParse(normalizeLeadPayload({name:'Ana',city:'Belém',billValue:100,source:'desconhecida'})).success,false);
+ assert.equal(leadIntakeSchema.safeParse(normalizeLeadPayload({city:'Belém',billValue:100})).success,false);
+});
+
+test('rascunho do lead contém só dados fornecidos e marca o consumo como estimativa',()=>{
+ const draft=draftProposalFromLead(lead(),'2026-12-06T12:00:00.000Z');
+ assert.equal(draft.client,'Cliente Fictício');assert.equal(draft.billTotal,450);assert.equal(draft.billConsumption,0);
+ assert.equal(draft.status,'Rascunho');assert.equal(draft.crmStage,'novo');
+ assert.equal(draft.leadIntake.estimatedConsumption,true);assert.equal(draft.tariffConfirmed,false);assert.equal(draft.costsConfirmed,false);
+ assert.equal(draft.document,'');assert.equal(draft.address,'');assert.equal(inputSchema.safeParse(draft).success,true);
+ calculate(draft);
+});
+
+test('entrada de lead cria cliente e proposta no funil e é idempotente pelo id externo',async()=>{
+ const db=database();
+ const first=await createLead(db,'owner-a',lead());
+ const again=await createLead(db,'owner-a',lead());
+ assert.equal(first.replayed,false);assert.equal(again.replayed,true);
+ assert.equal(first.proposalId,again.proposalId);assert.equal(first.clientId,again.clientId);
+ assert.equal(count(db,'solar_records'),2);assert.equal(count(db,'lead_intakes'),1);
+ const proposal=JSON.parse(db.sql.prepare("SELECT payload FROM solar_records WHERE kind='proposal'").get().payload);
+ assert.equal(proposal.crmStage,'novo');assert.equal(proposal.clientId,first.clientId);assert.equal(proposal.billTotal,450);
+ const second=await createLead(db,'owner-a',lead({externalId:'sim-2',billValue:800}));
+ assert.equal(second.reusedClient,true);assert.equal(second.clientId,first.clientId);assert.notEqual(second.proposalId,first.proposalId);
+ assert.equal(count(db,'solar_records'),3);
+ const other=await createLead(db,'owner-b',lead());
+ assert.notEqual(other.clientId,first.clientId);assert.notEqual(other.proposalId,first.proposalId);
+});
+
+test('etapas do funil mapeiam a situação comercial sem quebrar registros antigos',()=>{
+ assert.equal(stageFromStatus('Rascunho'),'novo');assert.equal(stageFromStatus('Enviada'),'proposta_enviada');
+ assert.equal(stageFromStatus('Aprovada'),'ganho');assert.equal(stageFromStatus('Perdida'),'perdido');
+ assert.equal(statusForStage('contato'),'Rascunho');assert.equal(statusForStage('negociacao'),'Negociação');
+ const legacy=reconcileCrm({status:'Enviada'});assert.equal(legacy.crmStage,'proposta_enviada');
+ const moved=reconcileCrm({status:'Rascunho',crmStage:'ganho'});assert.equal(moved.status,'Aprovada');
+ const archived=reconcileCrm({status:'Arquivada',crmStage:'negociacao'});assert.equal(archived.status,'Arquivada');assert.equal(archived.crmStage,'negociacao');
+ const counts=funnelCounts([{status:'Rascunho'},{status:'Rascunho',crmStage:'contato'},{status:'Enviada'},{status:'Arquivada'}]);
+ assert.deepEqual(counts,{novo:1,contato:1,proposta_enviada:1,negociacao:0,ganho:0,perdido:0});
+});
+
+test('cadência de follow-up usa dias 0/1/3/7/14 e não duplica',async()=>{
+ const tasks=followupTasks('p1',new Date('2026-12-06T12:00:00.000Z'));
+ assert.deepEqual(tasks.map(t=>t.dueAt.slice(0,10)),['2026-12-06','2026-12-07','2026-12-09','2026-12-13','2026-12-20']);
+ const db=database();
+ await ensureFollowups(db,'owner-a','p1','c1',new Date('2026-12-06T12:00:00.000Z'));
+ await ensureFollowups(db,'owner-a','p1','c1',new Date('2026-12-07T12:00:00.000Z'));
+ assert.equal(count(db,'crm_tasks'),5);
+ const manual=await createTask(db,'owner-a',{proposalId:'p1',title:'Visita técnica',dueAt:'2026-12-10T14:00:00.000Z'}).catch(e=>e);
+ assert.match(String(manual.message||manual),/não encontrada/);
+ db.sql.prepare('INSERT INTO solar_records VALUES (?,?,?,?,1,?,?)').run('p1','owner-a','proposal',JSON.stringify({...DEFAULT_INPUT,client:'Cliente',clientId:'c1'}),'2026-12-06T00:00:00.000Z','2026-12-06T00:00:00.000Z');
+ const created=await createTask(db,'owner-a',{proposalId:'p1',title:'Visita técnica',dueAt:'2026-12-10T14:00:00.000Z'});
+ const done=await setTaskCompleted(db,'owner-a',created.id,true);
+ assert.ok(done.completedAt);
+ assert.equal((await listTasks(db,'owner-a','p1')).length,6);
+});
+
+test('mover para proposta enviada cria follow-ups e respeita a revisão otimista',async()=>{
+ const db=database(),now='2026-12-06T00:00:00.000Z';
+ db.sql.prepare('INSERT INTO solar_records VALUES (?,?,?,?,1,?,?)').run('p1','owner-a','proposal',JSON.stringify({...DEFAULT_INPUT,client:'Cliente',clientId:'c1',status:'Rascunho'}),now,now);
+ const moved=await moveStage(db,'owner-a','p1','proposta_enviada',1);
+ assert.equal(moved.data.status,'Enviada');assert.equal(moved.data.crmStage,'proposta_enviada');assert.equal(moved.revision,2);
+ assert.equal(count(db,'crm_tasks'),5);
+ await assert.rejects(moveStage(db,'owner-a','p1','negociacao',1),/outro aparelho/);
+ const again=await moveStage(db,'owner-a','p1','negociacao',2);
+ assert.equal(again.data.status,'Negociação');assert.equal(count(db,'crm_tasks'),5);
+});
+
+test('link público registra aberturas, revoga, regenera e expira sem vazar dados',async()=>{
+ const db=database(),now='2026-12-06T00:00:00.000Z';
+ const input={...DEFAULT_INPUT,client:'Cliente Fictício',document:'123.456.789-00',billText:'texto bruto da fatura',consumerUnit:'999888777',margin:30,commission:5,moduleCost:999,supplier:'Fornecedor Interno'};
+ db.sql.prepare('INSERT INTO solar_records VALUES (?,?,?,?,1,?,?)').run('p1','owner-a','proposal',JSON.stringify(input),now,now);
+ const {token,share}=await createShare(db,'owner-a','p1',null);
+ assert.match(token,/^[a-f0-9]{64}$/);assert.equal(share.viewCount,0);
+ const first=await resolveShare(db,token,new Date('2026-12-06T13:00:00.000Z'));
+ assert.equal(first.viewCount,1);assert.equal(first.proposal.client,'Cliente Fictício');
+ assert.equal(first.proposal.document,'');assert.equal(first.proposal.billText,'');assert.equal(first.proposal.consumerUnit,'');
+ assert.equal(first.proposal.margin,0);assert.equal(first.proposal.commission,0);assert.equal(first.proposal.moduleCost,0);assert.equal(first.proposal.supplier,'');
+ const second=await resolveShare(db,token,new Date('2026-12-06T14:00:00.000Z'));
+ assert.equal(second.viewCount,2);assert.equal(count(db,'proposal_views'),2);
+ assert.equal((await getShare(db,'owner-a','p1')).lastViewedAt,'2026-12-06T14:00:00.000Z');
+ await setShareEnabled(db,'owner-a','p1',false);
+ assert.equal(await resolveShare(db,token),null);
+ const regenerated=await createShare(db,'owner-a','p1',1);
+ assert.notEqual(regenerated.token,token);assert.equal(await resolveShare(db,token),null);
+ assert.ok(await resolveShare(db,regenerated.token,new Date()));
+ assert.equal(await resolveShare(db,regenerated.token,new Date(Date.now()+2*24*60*60*1000)),null);
+ assert.equal(await resolveShare(db,'token-invalido'),null);
+ const publicData=publicProposalData(input);
+ assert.equal(publicData.leadIntake,null);assert.equal(publicData.crmStage,undefined);
+ assert.equal(calculate(publicData).price,calculate(input).price);
+});
