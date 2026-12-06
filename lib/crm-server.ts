@@ -55,6 +55,8 @@ export async function moveStage(db:ImportDB,owner:string,proposalId:string,stage
  const updated=await db.prepare('UPDATE solar_records SET payload=?,revision=?,updated_at=? WHERE id=? AND owner_id=? AND revision=?').bind(JSON.stringify(next),revision+1,now,proposalId,owner,revision).all();
  const after=await db.prepare("SELECT * FROM solar_records WHERE id=? AND owner_id=? AND kind='proposal'").bind(proposalId,owner).first<Stored>();
  if(!after||after.revision!==revision+1)throw new CrmFailure('Alteração simultânea. Recarregue a base.',409);
+ const saved=JSON.parse(after.payload) as SolarInput;
+ if(saved.crmStage!==stage||saved.status!==next.status)throw new CrmFailure('Alteração simultânea. Recarregue a base.',409);
  void updated;
  if(stage==='proposta_enviada')await ensureFollowups(db,owner,proposalId,next.clientId||null,new Date(now));
  return {id:proposalId,kind:'proposal',revision:revision+1,data:next,createdAt:row.created_at,updatedAt:now};

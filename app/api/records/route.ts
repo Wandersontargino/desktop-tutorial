@@ -37,7 +37,9 @@ export async function POST(request:Request){
   if(existing){const updated=await db.update(records).set({payload:JSON.stringify(payload),revision:revision+1,updatedAt:now}).where(and(eq(records.id,id),eq(records.ownerId,user.userId),eq(records.revision,revision))).returning({id:records.id});if(!updated.length)return Response.json({error:'Alteração simultânea. Recarregue a base.'},{status:409,headers});}
   else{const count=await db.select({id:records.id}).from(records).where(eq(records.ownerId,user.userId)).limit(5001);if(count.length>=5000)return Response.json({error:'Limite de 5.000 registros atingido. Exporte um backup.'},{status:400,headers});await db.insert(records).values({id,ownerId:user.userId,kind,payload:JSON.stringify(payload),revision:1,createdAt:now,updatedAt:now});}
   // Ao entrar em "proposta enviada", cria a cadência de follow-up (idempotente).
-  if(kind==='proposal'&&env.DB){const p=payload as Parameters<typeof calculate>[0];if(effectiveStage(p)==='proposta_enviada')await ensureFollowups(env.DB as unknown as ImportDB,user.userId,id,p.clientId||null,new Date(now));}
-  return Response.json({record:{id,kind,revision:revision+1,data:payload,createdAt:existing?.createdAt||now,updatedAt:now}},{headers});
+  // A proposta já foi salva: uma falha aqui não desfaz o salvamento, apenas é sinalizada.
+  let followupWarning='';
+  if(kind==='proposal'&&env.DB){const p=payload as Parameters<typeof calculate>[0];if(effectiveStage(p)==='proposta_enviada'){try{await ensureFollowups(env.DB as unknown as ImportDB,user.userId,id,p.clientId||null,new Date(now));}catch{followupWarning='Proposta salva, mas os follow-ups não foram criados. Mova a etapa no funil para tentar de novo.';}}}
+  return Response.json({record:{id,kind,revision:revision+1,data:payload,createdAt:existing?.createdAt||now,updatedAt:now},...(followupWarning?{warning:followupWarning}:{})},{headers});
  }catch{return Response.json({error:'Não foi possível salvar. Seus dados no formulário foram preservados.'},{status:500,headers});}
 }

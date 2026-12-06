@@ -12,6 +12,6 @@ export default async function PublicProposalPage({params}:{params:Promise<{token
  let resolved=null;
  try{if(env.DB)resolved=await resolveShare(env.DB as unknown as ImportDB,token);}catch{resolved=null;}
  if(!resolved)return <PublicProposalUnavailable/>;
- const settings={company:'CoopSun Energy',tagline:'Soluções energéticas',representative:'Wanderson Targino',phone:'',email:'',...(resolved.settings??{})};
+ const settings={...resolved.settings,company:resolved.settings.company||'CoopSun Energy',representative:resolved.settings.representative||'Wanderson Targino'};
  return <PublicProposal p={resolved.proposal} settings={settings} code={resolved.proposalId.slice(0,12).toUpperCase()} date={resolved.createdAt}/>;
 }

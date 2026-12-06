@@ -57,5 +57,8 @@ export async function resolveShare(db:ImportDB,token:string,now=new Date()){
   db.prepare('UPDATE proposal_shares SET view_count=view_count+1,last_viewed_at=?,updated_at=? WHERE id=?').bind(viewedAt,viewedAt,share.id),
  ]);
  const settings=await db.prepare("SELECT * FROM solar_records WHERE owner_id=? AND kind='settings' LIMIT 1").bind(share.owner_id).first<Stored>();
- return {proposal:publicProposalData(data),proposalId:share.proposal_id,createdAt:proposal.created_at,settings:settings?JSON.parse(settings.payload):null,viewCount:share.view_count+1};
+ // Somente a identidade pública da marca vai para a página; padrões comerciais internos ficam fora.
+ const raw=settings?JSON.parse(settings.payload) as Record<string,unknown>:{};
+ const brand={company:String(raw.company||'CoopSun Energy'),tagline:String(raw.tagline||''),representative:String(raw.representative||''),phone:String(raw.phone||''),email:String(raw.email||''),cnpj:String(raw.cnpj||'')};
+ return {proposal:publicProposalData(data),proposalId:share.proposal_id,createdAt:proposal.created_at,settings:brand,viewCount:share.view_count+1};
 }

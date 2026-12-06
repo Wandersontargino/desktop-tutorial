@@ -103,8 +103,10 @@ test('link público registra aberturas, revoga, regenera e expira sem vazar dado
  const input={...DEFAULT_INPUT,client:'Cliente Fictício',document:'123.456.789-00',billText:'texto bruto da fatura',consumerUnit:'999888777',margin:30,commission:5,moduleCost:999,supplier:'Fornecedor Interno'};
  db.sql.prepare('INSERT INTO solar_records VALUES (?,?,?,?,1,?,?)').run('p1','owner-a','proposal',JSON.stringify(input),now,now);
  const {token,share}=await createShare(db,'owner-a','p1',null);
+ db.sql.prepare('INSERT INTO solar_records VALUES (?,?,?,?,1,?,?)').run('s1','owner-a','settings',JSON.stringify({company:'CoopSun Energy',tagline:'Soluções',representative:'Representante',phone:'(91) 90000-0000',email:'contato@example.com',cnpj:'00.000.000/0001-00',defaultLabor:110,defaultMargin:25}),now,now);
  assert.match(token,/^[a-f0-9]{64}$/);assert.equal(share.viewCount,0);
  const first=await resolveShare(db,token,new Date('2026-12-06T13:00:00.000Z'));
+ assert.equal(first.settings.company,'CoopSun Energy');assert.equal('defaultMargin' in first.settings,false);assert.equal('defaultLabor' in first.settings,false);
  assert.equal(first.viewCount,1);assert.equal(first.proposal.client,'Cliente Fictício');
  assert.equal(first.proposal.document,'');assert.equal(first.proposal.billText,'');assert.equal(first.proposal.consumerUnit,'');
  assert.equal(first.proposal.margin,0);assert.equal(first.proposal.commission,0);assert.equal(first.proposal.moduleCost,0);assert.equal(first.proposal.supplier,'');
