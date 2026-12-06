@@ -14,7 +14,10 @@
     "db:generate": "drizzle-kit generate",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "typecheck": "node scripts/prepare-claude-workspace.mjs && tsc --noEmit",
-    "source:github": "node scripts/export-github-source.mjs"
+    "source:github": "node scripts/export-github-source.mjs",
+    "deploy:prepare": "node scripts/prepare-cloudflare-deploy.mjs",
+    "deploy": "pnpm build && pnpm deploy:prepare && wrangler deploy --config dist/server/wrangler.json",
+    "db:migrate:remote": "wrangler d1 migrations apply coopsun-solar --remote"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

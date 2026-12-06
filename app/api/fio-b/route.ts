@@ -1,9 +1,9 @@
-import {getChatGPTUser} from '@/app/chatgpt-auth';
+import {getSessionUser} from '@/lib/owner-session';
 import {officialAgent,selectOfficialFioB} from '@/lib/official-fio-b';
 import snapshot from '@/lib/data/fio-b-equatorial-pa-2026.json';
 export const dynamic='force-dynamic';
 export async function GET(request:Request){
- if(!await getChatGPTUser())return Response.json({error:'Entre na sua conta para consultar a referência oficial.'},{status:401});
+ if(!await getSessionUser(request))return Response.json({error:'Entre na sua conta para consultar a referência oficial.'},{status:401});
  const params=new URL(request.url).searchParams,agent=officialAgent(params.get('agent')||''),group=params.get('group')||'B1',at=params.get('at')||new Intl.DateTimeFormat('en-CA',{timeZone:'America/Fortaleza'}).format(new Date()),social=params.get('social')==='1';
  if(!/^[A-Z0-9 ._-]{2,70}$/.test(agent)||!/^B[123]$/.test(group)||!/^20\d{2}-\d{2}-\d{2}$/.test(at)||!Number.isFinite(Date.parse(at))||new Date(at).toISOString().slice(0,10)!==at)return Response.json({error:'Confira concessionária, subgrupo B1/B2/B3 e data de vigência.'},{status:400});
  const base='https://dadosabertos.aneel.gov.br/api/3/action/';

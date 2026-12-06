@@ -1,0 +1,23 @@
+{
+  // CoopSun na Cloudflare (Workers + D1, plano gratuito).
+  // Este arquivo é a referência do deploy e a fonte das migrations do D1
+  // (`wrangler d1 migrations apply coopsun-solar --remote`).
+  // O deploy do Worker usa o dist/server/wrangler.json gerado pelo build,
+  // ajustado por scripts/prepare-cloudflare-deploy.mjs (ver docs/DEPLOY-CLOUDFLARE.md).
+  "name": "coopsun-solar",
+  "compatibility_date": "2026-05-15",
+  // compatibility_flags (nodejs_compat) vem do build (vite.config.ts); repetir aqui duplicaria a flag.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "coopsun-solar",
+      "database_id": "PREENCHER_COM_O_ID_DO_D1",
+      "migrations_dir": "drizzle"
+    }
+  ],
+  "vars": {
+    "COOPSUN_OWNER_ID": "wanderson-targino",
+    "COOPSUN_OWNER_EMAIL": "wanderson.targino@gmail.com",
+    "COOPSUN_LEAD_INTAKE_OWNER_ID": "wanderson-targino"
+  }
+}

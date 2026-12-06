@@ -1,10 +1,10 @@
 import {and,eq,desc} from 'drizzle-orm';
 import {getDb} from '@/db';
 import {records} from '@/db/schema';
-import {getChatGPTUser} from '@/app/chatgpt-auth';
+import {getSessionUser} from '@/lib/owner-session';
 import {inputSchema,settingsSchema,tariffSchema,quoteSchema,clientSchema,recordSchema} from '@/lib/validation';
 import {calculate} from '@/lib/solar';
-import {hasAdminAccess} from '@/lib/admin-access';
+import {hasAdminAccess} from '@/lib/owner-session';
 import {publicRecord,ADMIN_KIND} from '@/lib/admin-privacy';
 import {reconcileCrm,effectiveStage} from '@/lib/crm';
 import {ensureFollowups,cancelPendingFollowups} from '@/lib/crm-server';
@@ -13,13 +13,13 @@ import type {ImportDB} from '@/lib/bill-import-server';
 export const dynamic='force-dynamic';
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 export async function GET(request:Request){
- const user=await getChatGPTUser();if(!user)return Response.json({error:'Entre com sua conta para acessar os dados.'},{status:401,headers});
- try{const admin=await hasAdminAccess(request,user.userId),rows=await getDb().select().from(records).where(eq(records.ownerId,user.userId)).orderBy(desc(records.updatedAt)).limit(5000);const safe=rows.filter(r=>r.kind!==ADMIN_KIND).map(r=>({id:r.id,kind:r.kind,revision:r.revision,data:JSON.parse(r.payload),createdAt:r.createdAt,updatedAt:r.updatedAt}));return Response.json({adminUnlocked:admin,accountId:admin?user.userId:undefined,records:admin?safe:safe.map(publicRecord).filter(Boolean)},{headers});}
+ const user=await getSessionUser(request);if(!user)return Response.json({error:'Entre com sua conta para acessar os dados.'},{status:401,headers});
+ try{const admin=await hasAdminAccess(request),rows=await getDb().select().from(records).where(eq(records.ownerId,user.userId)).orderBy(desc(records.updatedAt)).limit(5000);const safe=rows.filter(r=>r.kind!==ADMIN_KIND).map(r=>({id:r.id,kind:r.kind,revision:r.revision,data:JSON.parse(r.payload),createdAt:r.createdAt,updatedAt:r.updatedAt}));return Response.json({adminUnlocked:admin,accountId:admin?user.userId:undefined,records:admin?safe:safe.map(publicRecord).filter(Boolean)},{headers});}
  catch{return Response.json({error:'Não foi possível carregar a base. Tente novamente.'},{status:503,headers});}
 }
 export async function POST(request:Request){
- const user=await getChatGPTUser();if(!user)return Response.json({error:'Entre com sua conta para salvar.'},{status:401,headers});
- if(!await hasAdminAccess(request,user.userId))return Response.json({error:'Desbloqueie a área de administrador com o PIN para salvar alterações.'},{status:403,headers});
+ const user=await getSessionUser(request);if(!user)return Response.json({error:'Entre com sua conta para salvar.'},{status:401,headers});
+ if(!await hasAdminAccess(request))return Response.json({error:'Desbloqueie a área de administrador com o PIN para salvar alterações.'},{status:403,headers});
  const origin=request.headers.get('origin');if(origin&&origin!==new URL(request.url).origin)return Response.json({error:'Origem não permitida.'},{status:403,headers});
  if(Number(request.headers.get('content-length')||0)>1000000)return Response.json({error:'Arquivo muito grande.'},{status:413,headers});
  try{

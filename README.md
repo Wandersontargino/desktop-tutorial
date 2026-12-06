@@ -65,13 +65,13 @@ pnpm typecheck
 pnpm build
 ```
 
-A publicação usa o helper Sites e o `.openai/hosting.json` existente. Preserve o `project_id` deste ambiente. Para replicar como outro Site, remova a identidade do Site de uma cópia sanitizada antes de registrar o novo projeto. Não copie estado `.wrangler`, credenciais ou dados de clientes.
+A publicação é feita na Cloudflare (Workers + D1, plano gratuito) com autenticação própria do dono — passo a passo em `docs/DEPLOY-CLOUDFLARE.md`. O `.openai/hosting.json` permanece apenas como declaração do binding D1 para o build local. Não copie estado `.wrangler`, credenciais ou dados de clientes.
 
 O banco D1 é declarado como `DB`. As migrações SQL e o histórico Drizzle são versionados. Publicações aplicam as migrações; nunca criar tabelas durante uma requisição. Recursos de OCR/PDF e respectivas licenças são preparados em `public/` pelo script de assets.
 
 ## Acesso e persistência
 
-Sites mantém o acesso privado e a autenticação. APIs exigem a identidade fornecida pelo gateway, filtram registros pelo ID estável da conta, validam o conteúdo, verificam origem de escrita e usam revisão otimista para evitar sobrescrita silenciosa. Credenciais não ficam no navegador nem no código. Não ampliar o público para facilitar integrações ou publicação.
+O acesso é privado com login próprio do dono (e-mail + PIN, sessão de 12h; desbloqueio interno de 10 min para a área de custos). APIs exigem a sessão válida, filtram registros pelo `COOPSUN_OWNER_ID` estável, validam o conteúdo, verificam origem de escrita e usam revisão otimista para evitar sobrescrita silenciosa. Públicas apenas `/p/*` (token do link) e `POST /api/leads/intake` (token de integração). Credenciais não ficam no navegador nem no código. Não ampliar o público para facilitar integrações ou publicação.
 
 ## Verificação
 

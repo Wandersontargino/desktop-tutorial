@@ -1,0 +1,177 @@
+// Autenticação própria do dono (substitui o gateway do ChatGPT Sites).
+// Lógica pura e testável: configuração do dono, máquina de estados do login
+// (falhas/bloqueio), sessões e classificação de rotas públicas.
+// A camada de servidor (banco/cookies) vive em owner-session.ts.
+
+export const SESSION_COOKIE = 'coopsun_session';
+export const ADMIN_COOKIE = 'coopsun_admin';
+export const SESSION_MS = 12 * 60 * 60 * 1000;
+export const ADMIN_SESSION_MS = 10 * 60 * 1000;
+export const MAX_PIN_FAILURES = 5;
+export const PIN_LOCK_MS = 15 * 60 * 1000;
+
+export type OwnerUser = {
+  userId: string;
+  email: string;
+  displayName: string;
+  fullName: string | null;
+};
+
+export type OwnerConfig = {
+  ownerId: string;
+  ownerEmail: string;
+};
+
+export type SessionEntry = { hash: string; expires: number };
+
+// Registro único de acesso do dono (kind 'admin_access'): PIN (salt/hash),
+// contador de falhas, bloqueio temporário, sessões de login (12h) e
+// desbloqueios internos de apresentação (10 min).
+export type OwnerGate = {
+  salt: string;
+  hash: string;
+  failures: number;
+  lockedUntil: number;
+  sessions: SessionEntry[];
+  loginSessions?: SessionEntry[];
+  bootstrapId?: string;
+};
+
+const DEFAULT_OWNER_ID = 'wanderson-targino';
+const DEFAULT_OWNER_EMAIL = 'wanderson.targino@gmail.com';
+
+export function ownerConfigFromEnv(env: Record<string, unknown>): OwnerConfig {
+  const ownerId = typeof env.COOPSUN_OWNER_ID === 'string' && env.COOPSUN_OWNER_ID.trim()
+    ? env.COOPSUN_OWNER_ID.trim()
+    : DEFAULT_OWNER_ID;
+  const ownerEmail = typeof env.COOPSUN_OWNER_EMAIL === 'string' && env.COOPSUN_OWNER_EMAIL.trim()
+    ? env.COOPSUN_OWNER_EMAIL.trim().toLowerCase()
+    : DEFAULT_OWNER_EMAIL;
+  return { ownerId, ownerEmail };
+}
+
+export function normalizeEmail(value: unknown): string {
+  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+}
+
+export function emailMatchesOwner(email: unknown, config: OwnerConfig): boolean {
+  const normalized = normalizeEmail(email);
+  return normalized.length > 0 && normalized === config.ownerEmail;
+}
+
+export function ownerUser(config: OwnerConfig): OwnerUser {
+  return {
+    userId: config.ownerId,
+    email: config.ownerEmail,
+    displayName: 'Wanderson Targino',
+    fullName: 'Wanderson Targino',
+  };
+}
+
+export type LoginOutcome = 'ok' | 'invalid' | 'locked';
+
+// Aplica uma tentativa de PIN ao gate. PIN correto zera as falhas;
+// MAX_PIN_FAILURES falhas seguidas bloqueiam por PIN_LOCK_MS, inclusive
+// para o PIN correto enquanto o bloqueio vigora.
+export function applyPinAttempt(
+  gate: OwnerGate,
+  pinMatches: boolean,
+  now: number,
+): { gate: OwnerGate; outcome: LoginOutcome; lockedUntil: number } {
+  if (gate.lockedUntil > now) {
+    return { gate, outcome: 'locked', lockedUntil: gate.lockedUntil };
+  }
+  if (pinMatches) {
+    return {
+      gate: { ...gate, failures: 0, lockedUntil: 0 },
+      outcome: 'ok',
+      lockedUntil: 0,
+    };
+  }
+  const failures = gate.failures + 1;
+  const lockedUntil = failures >= MAX_PIN_FAILURES ? now + PIN_LOCK_MS : 0;
+  return {
+    gate: { ...gate, failures, lockedUntil },
+    outcome: lockedUntil ? 'locked' : 'invalid',
+    lockedUntil,
+  };
+}
+
+export function pruneSessions(sessions: SessionEntry[] | undefined, now: number): SessionEntry[] {
+  return (sessions || []).filter((s) => s.expires > now);
+}
+
+export function addSession(
+  sessions: SessionEntry[] | undefined,
+  hashedToken: string,
+  expires: number,
+  now: number,
+): SessionEntry[] {
+  return [...pruneSessions(sessions, now).slice(-4), { hash: hashedToken, expires }];
+}
+
+export function removeSession(
+  sessions: SessionEntry[] | undefined,
+  hashedToken: string,
+  now: number,
+  equal: (a: string, b: string) => boolean,
+): SessionEntry[] {
+  return pruneSessions(sessions, now).filter((s) => !equal(s.hash, hashedToken));
+}
+
+export function sessionActive(
+  sessions: SessionEntry[] | undefined,
+  hashedToken: string,
+  now: number,
+  equal: (a: string, b: string) => boolean,
+): boolean {
+  if (!hashedToken) return false;
+  return pruneSessions(sessions, now).some((s) => equal(s.hash, hashedToken));
+}
+
+export function parseCookieToken(cookieHeader: string | null, name: string): string {
+  if (!cookieHeader) return '';
+  const found = cookieHeader
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${name}=`));
+  return found ? found.slice(name.length + 1) : '';
+}
+
+export function isValidSessionToken(token: string): boolean {
+  return /^[a-f0-9]{64}$/.test(token);
+}
+
+// Rotas acessíveis sem sessão de login: proposta pública por token,
+// entrada de leads por token próprio e o fluxo de login.
+export function isPublicRoute(pathname: string, method: string): boolean {
+  if (pathname === '/login') return true;
+  if (pathname === '/api/auth/login' || pathname === '/api/auth/setup' || pathname === '/api/auth/logout' || pathname === '/api/auth/status') return true;
+  if (pathname.startsWith('/p/')) return true;
+  if (pathname === '/api/leads/intake' && method.toUpperCase() === 'POST') return true;
+  return false;
+}
+
+export function authorizeRequest(input: { pathname: string; method: string; hasSession: boolean }): { allowed: true } | { allowed: false; status: 401 } {
+  if (input.hasSession || isPublicRoute(input.pathname, input.method)) return { allowed: true };
+  return { allowed: false, status: 401 };
+}
+
+const RESERVED_AUTH_PATHS = new Set(['/login', '/api/auth/login', '/api/auth/setup', '/api/auth/logout', '/api/auth/status']);
+
+export function safeReturnPath(value: string): string {
+  if (!value.startsWith('/') || value.startsWith('//')) return '/';
+  let url: URL;
+  try {
+    url = new URL(value, 'https://app.local');
+  } catch {
+    return '/';
+  }
+  if (url.origin !== 'https://app.local') return '/';
+  if (RESERVED_AUTH_PATHS.has(url.pathname)) return '/';
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+export function loginPath(returnTo = '/'): string {
+  return `/login?return_to=${encodeURIComponent(safeReturnPath(returnTo))}`;
+}

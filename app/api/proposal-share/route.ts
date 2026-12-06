@@ -1,14 +1,14 @@
 import {env} from 'cloudflare:workers';
-import {getChatGPTUser} from '@/app/chatgpt-auth';
-import {hasAdminAccess} from '@/lib/admin-access';
+import {getSessionUser} from '@/lib/owner-session';
+import {hasAdminAccess} from '@/lib/owner-session';
 import {proposalShareSchema} from '@/lib/validation';
 import {createShare,getShare,listShares,setShareEnabled,ShareFailure} from '@/lib/proposal-share-server';
 import type {ImportDB} from '@/lib/bill-import-server';
 export const dynamic='force-dynamic';
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 async function adminUser(request:Request){
- const user=await getChatGPTUser();if(!user)return {error:Response.json({error:'Entre com sua conta para gerenciar o link da proposta.'},{status:401,headers})};
- if(!await hasAdminAccess(request,user.userId))return {error:Response.json({error:'Desbloqueie a área de administrador com o PIN.'},{status:403,headers})};
+ const user=await getSessionUser(request);if(!user)return {error:Response.json({error:'Entre com sua conta para gerenciar o link da proposta.'},{status:401,headers})};
+ if(!await hasAdminAccess(request))return {error:Response.json({error:'Desbloqueie a área de administrador com o PIN.'},{status:403,headers})};
  return {user};
 }
 export async function GET(request:Request){

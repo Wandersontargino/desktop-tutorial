@@ -1,14 +1,14 @@
 import {env} from 'cloudflare:workers';
-import {getChatGPTUser} from '@/app/chatgpt-auth';
-import {hasAdminAccess} from '@/lib/admin-access';
+import {getSessionUser} from '@/lib/owner-session';
+import {hasAdminAccess} from '@/lib/owner-session';
 import {crmStageSchema} from '@/lib/validation';
 import {moveStage,CrmFailure} from '@/lib/crm-server';
 import type {ImportDB} from '@/lib/bill-import-server';
 export const dynamic='force-dynamic';
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 export async function POST(request:Request){
- const user=await getChatGPTUser();if(!user)return Response.json({error:'Entre com sua conta para mover a proposta.'},{status:401,headers});
- if(!await hasAdminAccess(request,user.userId))return Response.json({error:'Desbloqueie a área de administrador com o PIN.'},{status:403,headers});
+ const user=await getSessionUser(request);if(!user)return Response.json({error:'Entre com sua conta para mover a proposta.'},{status:401,headers});
+ if(!await hasAdminAccess(request))return Response.json({error:'Desbloqueie a área de administrador com o PIN.'},{status:403,headers});
  const origin=request.headers.get('origin');if(origin&&origin!==new URL(request.url).origin)return Response.json({error:'Origem não permitida.'},{status:403,headers});
  try{
   const raw=await request.text();if(raw.length>65536)return Response.json({error:'Dados muito grandes.'},{status:413,headers});
