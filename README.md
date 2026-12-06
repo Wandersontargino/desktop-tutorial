@@ -10,6 +10,9 @@ Plataforma privada de pré-dimensionamento comercial, análise de faturas, propo
 - **Fornecedores:** custos de kits, comparação por kWp com frete e importação CSV com prévia. Sem integração comercial contratada ou preços de mercado simulados como reais.
 - **Tarifas:** cadastro por concessionária, fonte e vigência; consulta opcional da base ANEEL. A consulta pode falhar sem alterar dados. TE + TUSD não é tarifa final, nem a TUSD inteira equivale ao Fio B.
 - **Configurações:** marca, contatos, mão de obra padrão, margem, projeto para Claude Code e backup JSON. Restauração cria cópias após prévia, preservando a base atual.
+- **Leads automáticos:** `POST /api/leads/intake` (token no ambiente do servidor) cria cliente e proposta rascunho a partir do simulador, quiz ou Direct, com idempotência por `externalId` e consumo marcado como estimativa pendente de conferência.
+- **Proposta compartilhável:** link público somente-leitura por proposta, com token revogável/regenerável, registro de aberturas e página neutra quando indisponível. Custos internos, margem e comissão nunca aparecem.
+- **Funil CRM:** etapas novo → contato → proposta enviada → negociação → ganho/perdido sobre as propostas, tarefas com prazo e destaque para vencidas, e follow-ups automáticos nos dias 0, 1, 3, 7 e 14 após o envio.
 
 ## Desenvolvimento com Claude Code
 
