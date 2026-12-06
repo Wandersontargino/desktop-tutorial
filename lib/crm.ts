@@ -49,10 +49,13 @@ const FOLLOWUP_TITLES:Record<number,string>={
  14:'Follow-up dia 14 · última retomada antes de arquivar',
 };
 export type FollowupTask={sourceKey:string;title:string;dueAt:string};
+// Cada envio abre um ciclo (identificado pela data). Reenviar cria um ciclo novo e
+// cancela os follow-ups pendentes do ciclo anterior. O dia 0 vence no fim do dia.
 export function followupTasks(proposalId:string,sentAt:Date):FollowupTask[]{
+ const cycle=sentAt.toISOString().slice(0,10);
  return FOLLOWUP_DAYS.map(day=>{
-  const due=new Date(sentAt.getTime()+day*24*60*60*1000);
-  return {sourceKey:`followup:${proposalId}:${day}`,title:FOLLOWUP_TITLES[day],dueAt:due.toISOString()};
+  const due=day===0?new Date(`${cycle}T23:59:59.000Z`):new Date(sentAt.getTime()+day*24*60*60*1000);
+  return {sourceKey:`followup:${proposalId}:${cycle}:${day}`,title:FOLLOWUP_TITLES[day],dueAt:due.toISOString()};
  });
 }
 export function isOverdue(task:{dueAt:string;completedAt?:string|null},now:Date):boolean{

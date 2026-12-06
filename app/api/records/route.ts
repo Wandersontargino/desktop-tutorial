@@ -7,7 +7,7 @@ import {calculate} from '@/lib/solar';
 import {hasAdminAccess} from '@/lib/admin-access';
 import {publicRecord,ADMIN_KIND} from '@/lib/admin-privacy';
 import {reconcileCrm,effectiveStage} from '@/lib/crm';
-import {ensureFollowups} from '@/lib/crm-server';
+import {ensureFollowups,cancelPendingFollowups} from '@/lib/crm-server';
 import {env} from 'cloudflare:workers';
 import type {ImportDB} from '@/lib/bill-import-server';
 export const dynamic='force-dynamic';
@@ -39,7 +39,7 @@ export async function POST(request:Request){
   // Ao entrar em "proposta enviada", cria a cadência de follow-up (idempotente).
   // A proposta já foi salva: uma falha aqui não desfaz o salvamento, apenas é sinalizada.
   let followupWarning='';
-  if(kind==='proposal'&&env.DB){const p=payload as Parameters<typeof calculate>[0];if(effectiveStage(p)==='proposta_enviada'){try{await ensureFollowups(env.DB as unknown as ImportDB,user.userId,id,p.clientId||null,new Date(now));}catch{followupWarning='Proposta salva, mas os follow-ups não foram criados. Mova a etapa no funil para tentar de novo.';}}}
+  if(kind==='proposal'&&env.DB){const p=payload as Parameters<typeof calculate>[0];try{if(effectiveStage(p)==='proposta_enviada'&&p.status!=='Arquivada')await ensureFollowups(env.DB as unknown as ImportDB,user.userId,id,p.clientId||null,new Date(now));if(p.status==='Arquivada'||effectiveStage(p)==='ganho'||effectiveStage(p)==='perdido')await cancelPendingFollowups(env.DB as unknown as ImportDB,user.userId,id,new Date(now));}catch{followupWarning='Proposta salva, mas os follow-ups não foram atualizados. Mova a etapa no funil para tentar de novo.';}}
   return Response.json({record:{id,kind,revision:revision+1,data:payload,createdAt:existing?.createdAt||now,updatedAt:now},...(followupWarning?{warning:followupWarning}:{})},{headers});
  }catch{return Response.json({error:'Não foi possível salvar. Seus dados no formulário foram preservados.'},{status:500,headers});}
 }

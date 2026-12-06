@@ -4,7 +4,7 @@ import {Link2,Copy,RefreshCw,Ban,CheckCircle2,Eye,Clock} from 'lucide-react';
 import type {ShareInfo} from '@/lib/proposal-share-server';
 const fmtDate=(iso:string|null)=>iso?new Date(iso).toLocaleString('pt-BR',{timeZone:'America/Fortaleza',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
 // Painel do link público da proposta selecionada. O token só aparece ao criar/regenerar.
-export default function SharePanel({saved,share,busy,onAction,notify}:{saved:boolean;share:ShareInfo|null;busy:boolean;onAction:(action:'create'|'regenerate'|'revoke'|'enable',expiresInDays:number|null)=>Promise<string|null>;notify:(message:string)=>void}){
+export default function SharePanel({saved,share,busy,onAction,notify,blockedReason,warning}:{saved:boolean;share:ShareInfo|null;busy:boolean;onAction:(action:'create'|'regenerate'|'revoke'|'enable',expiresInDays:number|null)=>Promise<string|null>;notify:(message:string)=>void;blockedReason?:string|null;warning?:string|null}){
  const [url,setUrl]=useState(''),[days,setDays]=useState('');
  const run=async(action:'create'|'regenerate'|'revoke'|'enable')=>{
   const created=await onAction(action,days?Number(days):null);
@@ -12,7 +12,8 @@ export default function SharePanel({saved,share,busy,onAction,notify}:{saved:boo
  };
  return <section className="card section-card share-panel">
   <div className="section-heading"><div><h3><Link2 size={18}/> Link público da proposta</h3><p>Página somente-leitura para o cliente, sem custos internos. Cada abertura é registrada.</p></div></div>
-  {!saved?<p className="hint">Salve a proposta para gerar o link compartilhável.</p>:<>
+  {!saved?<p className="hint">Salve a proposta para gerar o link compartilhável.</p>:blockedReason?<p className="hint">{blockedReason}</p>:<>
+   {warning&&<p className="hint">{warning}</p>}
    {share?<div className="invoice-summary">
     <div><small>STATUS DO LINK</small><b>{share.enabled?<span className="badge green"><CheckCircle2 size={12}/>Ativo</span>:<span className="badge gray"><Ban size={12}/>Revogado</span>}</b></div>
     <div><small>ABERTURAS</small><b><Eye size={13}/> {share.viewCount}</b></div>
@@ -27,7 +28,7 @@ export default function SharePanel({saved,share,busy,onAction,notify}:{saved:boo
     {share?.enabled&&<button className="btn secondary" disabled={busy} onClick={()=>void run('revoke')}><Ban size={16}/>Revogar</button>}
     {share&&!share.enabled&&<button className="btn secondary" disabled={busy} onClick={()=>void run('enable')}><CheckCircle2 size={16}/>Reativar</button>}
    </div>
-   <p className="hint">Regenerar invalida o link anterior. Revogar mostra uma página neutra, sem dados da proposta.</p>
+   <p className="hint">Regenerar invalida o link anterior e reinicia os contadores de abertura. Revogar mostra uma página neutra, sem dados da proposta. Aberturas repetidas em menos de 1 minuto contam uma vez.</p>
   </>}
  </section>;
 }

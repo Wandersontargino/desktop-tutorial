@@ -34,6 +34,13 @@ export const proposalViews = sqliteTable('proposal_views', {
 export const crmTasks = sqliteTable('crm_tasks', {
  id:text('id').primaryKey(),ownerId:text('owner_id').notNull(),proposalId:text('proposal_id').notNull(),
  clientId:text('client_id'),title:text('title').notNull(),dueAt:text('due_at').notNull(),
- completedAt:text('completed_at'),sourceKey:text('source_key'),
+ completedAt:text('completed_at'),cancelledAt:text('cancelled_at'),sourceKey:text('source_key'),
  createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull(),
 },t=>[uniqueIndex('crm_tasks_owner_source').on(t.ownerId,t.sourceKey),index('crm_tasks_owner_due').on(t.ownerId,t.dueAt),index('crm_tasks_owner_proposal').on(t.ownerId,t.proposalId)]);
+
+// Tentativas de autenticação da entrada de leads (hash do IP, sem IP em claro),
+// para bloqueio temporário após falhas repetidas.
+export const intakeAttempts = sqliteTable('intake_attempts', {
+ id:text('id').primaryKey(),ipHash:text('ip_hash').notNull(),success:integer('success').notNull().default(0),
+ attemptedAt:text('attempted_at').notNull(),
+},t=>[index('intake_attempts_ip_time').on(t.ipHash,t.attemptedAt)]);

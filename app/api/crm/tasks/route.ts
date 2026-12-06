@@ -25,7 +25,8 @@ export async function POST(request:Request){
  const origin=request.headers.get('origin');if(origin&&origin!==new URL(request.url).origin)return Response.json({error:'Origem não permitida.'},{status:403,headers});
  try{
   const raw=await request.text();if(raw.length>65536)return Response.json({error:'Dados muito grandes.'},{status:413,headers});
-  const parsed=crmTaskCreateSchema.safeParse(JSON.parse(raw));
+  let body:unknown;try{body=JSON.parse(raw);}catch{return Response.json({error:'JSON inválido.'},{status:400,headers});}
+  const parsed=crmTaskCreateSchema.safeParse(body);
   if(!parsed.success)return Response.json({error:parsed.error.issues.map(i=>`${i.path.join('.')}: ${i.message}`).join(' • ')},{status:400,headers});
   if(!env.DB)throw new Error('DB indisponível');
   return Response.json({task:await createTask(env.DB as unknown as ImportDB,user!.userId,parsed.data)},{status:201,headers});
@@ -36,7 +37,8 @@ export async function PATCH(request:Request){
  const origin=request.headers.get('origin');if(origin&&origin!==new URL(request.url).origin)return Response.json({error:'Origem não permitida.'},{status:403,headers});
  try{
   const raw=await request.text();if(raw.length>65536)return Response.json({error:'Dados muito grandes.'},{status:413,headers});
-  const parsed=crmTaskUpdateSchema.safeParse(JSON.parse(raw));
+  let body:unknown;try{body=JSON.parse(raw);}catch{return Response.json({error:'JSON inválido.'},{status:400,headers});}
+  const parsed=crmTaskUpdateSchema.safeParse(body);
   if(!parsed.success)return Response.json({error:parsed.error.issues.map(i=>`${i.path.join('.')}: ${i.message}`).join(' • ')},{status:400,headers});
   if(!env.DB)throw new Error('DB indisponível');
   return Response.json({task:await setTaskCompleted(env.DB as unknown as ImportDB,user!.userId,parsed.data.id,parsed.data.completed)},{headers});

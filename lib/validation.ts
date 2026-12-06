@@ -77,8 +77,8 @@ export const leadIntakeSchema=z.object({
  billValue:z.number().finite().positive('Informe o valor da conta maior que zero.').max(1e6),
  source:z.enum(['simulador','quiz','direct','manual']).default('manual'),
  contact:z.string().trim().max(300).optional().default(''),
- phone:z.string().trim().max(40).optional().default(''),
- email:z.string().trim().max(300).optional().default(''),
+ phone:z.string().trim().max(40).refine(v=>!v||(v.replace(/\D/g,'').length>=8&&v.replace(/\D/g,'').length<=15),'Informe um telefone válido com DDD.').optional().default(''),
+ email:z.union([z.literal(''),z.string().trim().email('Informe um e-mail válido.')]).optional().default(''),
  externalId:z.string().trim().max(100).optional().default(''),
 }).strict();
 export const crmStageSchema=z.object({proposalId:z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),stage:z.enum(['novo','contato','proposta_enviada','negociacao','ganho','perdido']),revision:n(0,1e9).int()});
