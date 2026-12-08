@@ -52,7 +52,7 @@ test('fatura real GD2 de 10/2026 é reproduzida: Fio B + tributos do benefício 
  assert.ok(Math.abs(b.after-569.25)<.5);
 });
 test('CIP por faixa de consumo segue as contas reais',()=>{
- assert.equal(cipForConsumption(409),35);assert.equal(cipForConsumption(727),155);assert.equal(cipForConsumption(1015),155);assert.equal(cipForConsumption(3138),160);
+ assert.equal(cipForConsumption(355),53.48);assert.equal(cipForConsumption(409),53.48);assert.equal(cipForConsumption(727),155);assert.equal(cipForConsumption(1015),155);assert.equal(cipForConsumption(3138),160);
  assert.equal(DEFAULT_INPUT.tariff,1.32);assert.equal(DEFAULT_INPUT.fioB,.4815);
 });
 test('excedentes não viram receita nem geram economia acima da conta evitável',()=>{

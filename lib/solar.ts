@@ -72,11 +72,11 @@ export function fioFactor(year:number,regime:string,post2028:number){
 }
 // CIP (iluminação pública) por faixa de consumo mensal, a partir das contas reais
 // Equatorial Pará 2025–2026 (KB 21): acima de 1.000 kWh a CIP observada foi
-// R$ 139–167; a faixa até 500 kWh mantém a premissa anterior da plataforma
-// (R$ 35, sem evidência na amostra, que só tem contas acima de 1.000 kWh).
+// R$ 139–167; na faixa baixa, a fatura residencial de 355 kWh (07/2026) cobrou
+// R$ 53,48 — a premissa anterior de R$ 35 ficou refutada pela evidência.
 // A CIP é municipal: o valor da fatura do cliente sempre prevalece.
 export function cipForConsumption(monthlyKwh:number){
- if(monthlyKwh<=500)return 35;
+ if(monthlyKwh<=500)return 53.48;
  if(monthlyKwh<=1500)return 155;
  return 160;
 }
