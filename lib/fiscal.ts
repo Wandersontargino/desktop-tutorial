@@ -54,20 +54,22 @@ export function projectExpenses(p:SolarInput,period=-1,yearOffset=0){
  const recurring=recurringCharges(p),flag=recurring.filter(c=>c.kind==='flag').reduce((s,c)=>s+c.amount,0),other=Math.max(0,p.otherFixed-flag);
  const sum=(fn:(b:ReturnType<typeof monthlyBill>)=>number)=>selected.reduce((s,b)=>s+fn(b),0)/divisor;
  const multiplier=selected.length/divisor,compensationGross=sum(b=>b.compensationTax),compensationTax=roundMoney(compensationGross);
+ const cipAfter=sum(b=>b.cipAfter),cipBefore=sum(b=>b.cipBefore),cipSample=selected[0]?.cip;
+ const cipFormula=cipSample?`Motor municipal: ${cipSample.municipality} · ${cipSample.cipClass} · faixa ${cipSample.after.bandLabel} (${cipSample.after.rate===null?'valor da fatura/informado':`${cipSample.after.rate.toFixed(2).replace('.',',')}% × B4a`}) · ${cipSample.after.note}`:'Valor municipal informado, mantido na hipótese de projeção';
  const charges:FiscalCharge[]=[
   {id:'energy',label:'Energia da rede sem compensação',gross:sum(b=>b.energy),component:'energy',formula:'kWh remanescentes × tarifa integral com tributos'},
   {id:'fioB',label:'Fio B da energia compensada',gross:sum(b=>b.grid),component:'fioB',formula:'kWh compensados × componente Fio B × percentual do ano'},
   {id:'compensationTax',label:'Tributos/ajustes SCEE adicionais sobre compensação',gross:compensationGross,component:null,formula:p.compensationTax?`kWh compensados × R$ ${p.compensationTax.perKwh.toFixed(6)}/kWh; referência ${p.compensationTax.reference||'manual'}`:'Estimativa derivada da fatura real GD2 10/2026 (KB 21): (tarifa − 2×parcela Fio B) × parcela tributária; conferir na fatura do cliente'},
   {id:'minimum',label:'Complemento do custo de disponibilidade',gross:sum(b=>b.floorComplement),component:'minimum',formula:'Diferença para o piso de energia + Fio B; sem duplicar o mínimo'},
   ...recurring.map(c=>({id:c.id,label:c.label,gross:c.amount*multiplier,component:c.kind as TaxComponent,formula:'Valor fixo previsto; revisar conforme consumo e bandeira'})),
-  {id:'lighting',label:'Iluminação pública · CIP / COSIP',gross:p.lighting*multiplier,component:null,formula:'Valor municipal informado, mantido na hipótese de projeção'},
+  {id:'lighting',label:'Iluminação pública · CIP / COSIP',gross:cipAfter,component:null,formula:cipFormula},
  ];
  const total=roundMoney(sum(b=>b.after)),taxes=componentTaxes(charges,config),knownTaxes=roundMoney(taxes.reduce((s,t)=>s+(t.amount??0),0)+compensationTax);
- const variable=charges.filter(c=>c.id!=='lighting').reduce((s,c)=>s+c.gross,0),lighting=p.lighting*multiplier;
+ const variable=charges.filter(c=>c.id!=='lighting').reduce((s,c)=>s+c.gross,0),lighting=cipAfter;
  const net=roundMoney(variable-knownTaxes),roundedLighting=roundMoney(lighting),adjustment=roundMoney(total-net-knownTaxes-roundedLighting);
  const pendingFio=!!p.billFileName&&!p.tariffConfirmed&&p.fioB===0&&p.regime!=='legacy';
  const pendingCompensation=selected.some(b=>b.credit>0)&&(!p.compensationTax||p.compensationTax.perKwh===0&&!p.compensationTax.confirmed);
- return {config,charges,taxes,total,knownTaxes,compensationTax,compensatedKwh:sum(b=>b.credit),pendingCompensation,variable:roundMoney(variable),net,lighting:roundedLighting,adjustment,pendingFio,pendingTaxes:taxes.some(t=>t.amount===null),confirmed:config.confirmed,escalation,year:selected[0]?.calendarYear??year,yearEnd:selected.at(-1)!.calendarYear,flag,other,
+ return {config,charges,taxes,total,knownTaxes,compensationTax,compensatedKwh:sum(b=>b.credit),pendingCompensation,variable:roundMoney(variable),net,lighting:roundedLighting,lightingBefore:roundMoney(cipBefore),cip:cipSample??null,adjustment,pendingFio,pendingTaxes:taxes.some(t=>t.amount===null),confirmed:config.confirmed,escalation,year:selected[0]?.calendarYear??year,yearEnd:selected.at(-1)!.calendarYear,flag,other,
   tariff:p.tariff*escalation,fioBRate:p.fioB*escalation,month:period,annual:period===-2,sourceReference:p.billReference,embedded:true,
   composition:[{label:taxes.some(t=>t.amount===null)?'Parcelas com tributos ainda a confirmar':'Parcelas sem os tributos destacados',amount:net,color:'#235097'},...taxes.filter(t=>t.amount!==null).map((t,i)=>({label:t.name,amount:t.amount!,color:['#cc9c42','#7c98c3','#5f82b6'][i]})),...(compensationTax?[{label:'Tributos/ajustes SCEE adicionais',amount:compensationTax,color:'#b17a2a'}]:[]),{label:'CIP / COSIP',amount:roundedLighting,color:'#bfd2f5'},...(adjustment?[{label:'Ajuste de arredondamento',amount:adjustment,color:'#8da9d2'}]:[])]};
 }

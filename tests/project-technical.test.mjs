@@ -44,7 +44,7 @@ test('apresentação mantém preço e especificações, removendo área interna 
 });
 test('média monetária sem 12 faturas é estimativa identificada, e pico significa maior mês',()=>{
  const b=parseBill('Titular: Cliente fictício\nConta Contrato: 1234567890\nReferência: 10/2026\nConsumo: 398 kWh\nTotal a pagar R$ 454,63');b.history=[{period:'2026-08',kwh:300},{period:'2026-09',kwh:500},{period:'2026-10',kwh:398}];
- const p=input({billAnalysis:b,tariff:1,lighting:50,otherFixed:0}),current=financialReference(p),mean=financialReference({...p,referenceBasis:'average'}),peak=financialReference({...p,referenceBasis:'peak'});
+ const p=input({billAnalysis:b,tariff:1,lighting:50,cip:null,otherFixed:0}),current=financialReference(p),mean=financialReference({...p,referenceBasis:'average'}),peak=financialReference({...p,referenceBasis:'peak'});
  assert.equal(current.amount,454.63);assert.equal(current.estimated,false);assert.equal(mean.estimated,true);assert.match(mean.label,/parcial/);assert.match(mean.source,/não é média monetária comprovada/);assert.equal(peak.kwh,500);assert.equal(peak.amount,550);assert.match(peak.label,/2026-09/);
 });
 test('cotação estruturada transfere especificações e mantém custos adicionais sem duplicar o kit',()=>{

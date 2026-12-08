@@ -20,7 +20,7 @@ test('critério do mês crítico atende o consumo com reserva em cada mês',()=>
  c.consumption.forEach((v,i)=>assert.ok(c.generation[i]>=v*1.2));
 });
 test('Fio B aplica apenas percentual sobre kWh compensados e componente Fio B',()=>{
- const p=input({tariff:1,fioB:.3,phase:30,lighting:40,selfUse:40});
+ const p=input({tariff:1,fioB:.3,phase:30,lighting:40,cip:null,selfUse:40});
  const b=monthlyBill(1000,1000,p,2026);
  assert.equal(b.direct,400);assert.equal(b.imported,600);assert.equal(b.credit,600);
  assert.ok(Math.abs(b.grid-600*.3*.6)<1e-9);
@@ -45,18 +45,72 @@ test('fatura real GD2 de 10/2026 é reproduzida: Fio B + tributos do benefício 
  // retirado 999 kWh (medido 1.015 menos perdas de ramal), 999,28 compensados,
  // CIP R$ 142,52, bandeira R$ 0,21, total R$ 569,25. Sem item de
  // disponibilidade: Bruto SCEE 649,80 − Líquido 511,96 = tributos 137,84.
- const p=input({tariff:1.228,fioB:.4815,phase:50,lighting:142.52,otherFixed:.21,selfUse:0});
+ const p=input({tariff:1.228,fioB:.4815,phase:50,lighting:142.52,cip:null,otherFixed:.21,selfUse:0});
  const b=monthlyBill(999,999.28,p,2026);
  assert.ok(Math.abs(b.credit-999)<1e-8);assert.ok(Math.abs(b.grid-288.68)<.5);
  assert.equal(b.floorComplement,0);assert.ok(Math.abs(b.compensationTax-137.84)<.5);
  assert.ok(Math.abs(b.after-569.25)<.5);
 });
-test('CIP por faixa de consumo segue as contas reais',()=>{
- assert.equal(cipForConsumption(355),53.48);assert.equal(cipForConsumption(409),53.48);assert.equal(cipForConsumption(727),155);assert.equal(cipForConsumption(1015),155);assert.equal(cipForConsumption(3138),160);
- assert.equal(DEFAULT_INPUT.tariff,1.32);assert.equal(DEFAULT_INPUT.fioB,.4815);
+test('tarifa vigente REH 3.608/2026 e piso de disponibilidade por ligação',()=>{
+ assert.equal(DEFAULT_INPUT.tariff,1.326789);assert.equal(DEFAULT_INPUT.fioB,.482465);
+ const p=input({cip:null,lighting:0});
+ assert.ok(Math.abs(monthlyBill(10,0,p,2026).floor-39.80)<.01);
+ assert.ok(Math.abs(monthlyBill(10,0,{...p,phase:50},2026).floor-66.34)<.01);
+ assert.ok(Math.abs(monthlyBill(10,0,{...p,phase:100},2026).floor-132.68)<.01);
+ // Parcelas Fio B com tributos e tributos SCEE por kWh (KB 26)
+ assert.ok(Math.abs(DEFAULT_INPUT.fioB*.6-.28948)<.00001);
+ assert.ok(Math.abs(DEFAULT_INPUT.fioB*.75-.36185)<.00001);
+ assert.ok(Math.abs(DEFAULT_INPUT.fioB*.9-.43422)<.00001);
+ assert.ok(Math.abs(250*DEFAULT_INPUT.fioB*.6-72.37)<.01);
+ assert.ok(Math.abs(250*DEFAULT_INPUT.fioB*.75-90.46)<.01);
+});
+test('CIP pelo motor municipal: alíquota da faixa × B4a 573,77',()=>{
+ assert.equal(cipForConsumption(355),57.03);assert.equal(cipForConsumption(409),71.20);assert.equal(cipForConsumption(727),107.07);assert.equal(cipForConsumption(1015),178.21);
+ assert.equal(cipForConsumption(409,'Belém'),59.33);assert.equal(cipForConsumption(409,'Santarém'),59.33);assert.equal(cipForConsumption(409,'Parauapebas'),65.70);
+ assert.equal(cipForConsumption(409,'Ananindeua','comercial'),178.21);
+ assert.equal(cipForConsumption(80),0);assert.equal(cipForConsumption(81),8.89);
+});
+const referenceCase=(consumption,modules,cip)=>input({consumption,manualModules:modules,autoTarget:false,target:consumption,selfUse:35,phase:30,cip});
+test('caso de referência Ananindeua 409 kWh: faixa do retirado mês a mês',()=>{
+ const c=calculate(referenceCase(409,8,{municipality:'Ananindeua',cipClass:'residencial',mode:'auto',billCip:null,source:'teste'}));
+ assert.ok(Math.abs(c.before-613.86)<.01);
+ // Analítico pela média (KB 26): restante 137,37. A plataforma aplica a
+ // faixa do retirado de cada mês: jul–out o retirado (180–193 kWh) cai para
+ // a faixa 101–200 (R$ 23,75), reduzindo o restante médio para 131,02.
+ assert.ok(Math.abs(c.after-131.02)<.01);assert.ok(Math.abs(c.monthlySavings-482.83)<.02);
+ assert.ok(c.bills.every(b=>b.cipBefore===71.20));
+ assert.deepEqual(c.bills.map(b=>b.cipAfter),[42.80,42.80,42.80,42.80,42.80,42.80,23.75,23.75,23.75,23.75,42.80,42.80]);
+});
+test('casos de referência Ananindeua 300 e 727 kWh',()=>{
+ const cip={municipality:'Ananindeua',cipClass:'residencial',mode:'auto',billCip:null,source:'teste'};
+ const c300=calculate(referenceCase(300,6,cip));
+ assert.ok(Math.abs(c300.before-440.84)<.01);assert.ok(Math.abs(c300.after-91.65)<.01);assert.ok(Math.abs(c300.monthlySavings-349.18)<.02);
+ assert.ok(c300.bills.every(b=>b.cipBefore===42.80&&b.cipAfter===23.75));
+ const c727=calculate(referenceCase(727,14,cip));
+ assert.ok(Math.abs(c727.before-1071.65)<.01);
+ // Analítico: 227,57. Jan–abr o retirado (408–452 kWh) fica na faixa
+ // 401–500 (R$ 71,20), elevando o restante médio para 232,30.
+ assert.ok(Math.abs(c727.after-232.30)<.01);assert.ok(Math.abs(c727.monthlySavings-839.35)<.02);
+ assert.deepEqual(c727.bills.map(b=>b.cipAfter),[71.20,71.20,71.20,71.20,57.03,57.03,57.03,57.03,57.03,57.03,57.03,57.03]);
+});
+test('Belém 409 kWh: CIP igual dos dois lados; Santarém: sem queda por lei',()=>{
+ const belem=calculate(referenceCase(409,8,{municipality:'Belém',cipClass:'residencial',mode:'auto',billCip:null,source:'teste'}));
+ assert.ok(Math.abs(belem.before-601.99)<.01);assert.ok(Math.abs(belem.after-153.90)<.01);assert.ok(Math.abs(belem.monthlySavings-448.08)<.02);
+ assert.ok(belem.bills.every(b=>b.cipBefore===59.33&&b.cipAfter===59.33));
+ const santarem=calculate(referenceCase(409,8,{municipality:'Santarém',cipClass:'residencial',mode:'auto',billCip:null,source:'teste'}));
+ assert.ok(Math.abs(santarem.before-601.99)<.01);assert.ok(Math.abs(santarem.after-153.90)<.01);
+ // Mesmo com retirado de 180–193 kWh em jul–out, a faixa é pelo consumo total.
+ assert.ok(santarem.bills.every(b=>b.cipAfter===59.33&&b.cip.postRule==='consumo-total'));
+ assert.ok(santarem.bills[7].imported<200);
+});
+test('comercial Ananindeua 409 kWh: CIP pré de 178,21 e queda de faixa do retirado',()=>{
+ const c=calculate(referenceCase(409,8,{municipality:'Ananindeua',cipClass:'comercial',mode:'auto',billCip:null,source:'teste'}));
+ assert.ok(c.bills.every(b=>b.cipBefore===178.21));
+ assert.deepEqual(c.bills.map(b=>b.cipAfter),[105.63,105.63,105.63,105.63,105.63,105.63,71.20,71.20,71.20,71.20,105.63,105.63]);
+ assert.ok(Math.abs(c.before-720.87)<.01);
 });
 test('excedentes não viram receita nem geram economia acima da conta evitável',()=>{
- const p=input({tariff:1,fioB:.2,phase:30,lighting:35,selfUse:30}),b=monthlyBill(1000,20000,p,2026);
+ const p=input({tariff:1,fioB:.2,phase:30,lighting:35,cip:null,selfUse:30}),b=monthlyBill(1000,20000,p,2026);
  assert.equal(b.direct,1000);assert.equal(b.credit,0);assert.equal(b.surplus,19000);
  assert.equal(b.after,65);assert.equal(b.savings,970);
 });

@@ -32,7 +32,7 @@ test('todas as parcelas fiscais conciliam com o total do projeto e não alteram 
  const different=projectExpenses({...p,fiscal:{...p.fiscal,taxes:{...p.fiscal.taxes,ICMS:{...p.fiscal.taxes.ICMS,rate:18}}}});assert.equal(different.total,x.total);assert.notEqual(different.knownTaxes,x.knownTaxes);
 });
 test('ano futuro aplica reajuste e degradação e mantém CIP e encargos fixos explícitos',()=>{
- const p=input({fiscal:settings(),fioB:0,consumption:2000,manualModules:8,lighting:100,otherFixed:25}),first=projectExpenses(p,-2,0),later=projectExpenses(p,-2,4);
+ const p=input({fiscal:settings(),fioB:0,consumption:2000,manualModules:8,lighting:100,cip:null,otherFixed:25}),first=projectExpenses(p,-2,0),later=projectExpenses(p,-2,4);
  assert.equal(later.year,p.startYear+4);assert.equal(first.lighting,1200);assert.equal(later.lighting,1200);assert.ok(later.total>first.total);assert.equal(later.tariff,p.tariff*1.04**4);
 });
 test('despesa recorrente de valor zero pode ser criada e depois preenchida',()=>{

@@ -26,6 +26,10 @@ ICMS, PIS e COFINS destacados já integram os lançamentos brutos. O efeito entr
 
 As faturas são conciliadas até os centavos. Multa, juros e correção ficam separados do custo recorrente. Competência, duração do ciclo, tarifas, CIP e bandeira são preservadas; nomes de arquivos divergentes geram aviso. Diferença histórica de contas não é, por si só, economia causal normalizada nem comprova dimensionamento anual.
 
+## CIP municipal e tarifa vigente (rodada 2026-12-08)
+
+A CIP é calculada pelo motor municipal (`lib/cip.ts`): alíquota(município, classe, faixa) × B4a vigente (R$ 573,77/MWh, REH ANEEL 3.608/2026, até 06/08/2027; atualizar a cada REH anual). Tabelas legais: Ananindeua, Belém, Santarém, Marabá (ressalva) e Parauapebas; provisórios rotulados: Santa Bárbara e Santa Izabel; sem tabela (Marituba, Benevides, Castanhal, Barcarena, Abaetetuba, Altamira, Bragança, Tucuruí e outros): CIP da fatura do cliente ou estimativa declarada pelo molde Belém-grupo. A faixa pós-solar é por município — Ananindeua pelo retirado de cada mês (fatura GD2 real), Santarém pelo consumo total sem queda (LC 017/2025), demais na mesma faixa (conservador) — aplicada mês a mês na simulação. Tarifa de referência: B1 sem tributos R$ 1,04322/kWh (REH 3.608/2026) × gross-up 1,271821 (ICMS 19% + PIS 0,4231% + COFINS 1,9495%; PIS/COFINS variam mês a mês) = R$ 1,326789/kWh; Fio B integral R$ 0,37935 sem tributos (parcelas com tributos: 2026 R$ 0,28948 · 2027 R$ 0,36185 · 2028 R$ 0,43422); tributos SCEE (tarifa − 2×parcela) × 0,21207. Propostas antigas sem configuração CIP mantêm o valor informado dos dois lados.
+
 ## Fontes primárias
 
 - [Lei 14.300/2022 atualizada, arts. 16, 17, 26 e 27](https://www2.camara.leg.br/legin/fed/lei/2022/lei-14300-6-janeiro-2022-792217-normaatualizada-pl.html).

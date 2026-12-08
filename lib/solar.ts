@@ -6,12 +6,14 @@ import {commissionBreakdown,priceForMargin,type CommissionBasis} from './commiss
 import {technicalAreaEstimate} from './technical-area.ts';
 import {technicalCostSummary,type TechnicalFee} from './technical-costs.ts';
 import {materialCostSummary,type MaterialItem} from './materials.ts';
+import {cipConfigFor,cipForBand,resolveCip,cipStatusLabel,cipPostRuleLabel,type CipConfig,type CipClass} from './cip.ts';
+export type {CipConfig,CipClass} from './cip.ts';
 export type Extra={id:string;name:string;quantity:number;unit:number};
 export type Load={id:string;name:string;quantity:number;watts:number;hours:number;days:number;duty:number};
 export const loadConsumption=(loads:Load[])=>loads.reduce((s,l)=>s+l.quantity*l.watts/1000*l.hours*l.days*l.duty/100,0);
 export type CrmStage='novo'|'contato'|'proposta_enviada'|'negociacao'|'ganho'|'perdido';
 export type LeadSource='simulador'|'quiz'|'direct'|'manual';
-export type LeadIntakeInfo={source:LeadSource;externalId:string;billValue:number;receivedAt:string;estimatedConsumption:boolean;pendingFields:string[];consumptionKwh?:number;averageConsumptionKwh?:number;billReference?:string};
+export type LeadIntakeInfo={source:LeadSource;externalId:string;billValue:number;receivedAt:string;estimatedConsumption:boolean;pendingFields:string[];consumptionKwh?:number;averageConsumptionKwh?:number;billReference?:string;municipality?:string;cipClass?:CipClass;cipStatus?:string;cipDeclaredDefault?:boolean};
 export type SolarInput={
  inverterReadings?:{reference:string;start:string;end:string;generationKwh:number;source:string;confirmed:boolean}[];
  selfUseBasis?:{kind:'assumption'|'inverter';percent:number;source:string;reference:string;confirmed:boolean}|null;
@@ -39,6 +41,7 @@ export type SolarInput={
  consumption:number;target:number;monthlyConsumption:number[];detailedConsumption:boolean;
  hsp:number[];pr:number;shade:number;moduleW:number;moduleArea:number;manualModules:number;inverterKw:number;phase:number;selfUse:number;
  tariffName:string;tariff:number;fioB:number;tariffConfirmed:boolean;tariffSource:string;tariffValidUntil:string;lighting:number;otherFixed:number;startYear:number;
+ cip?:CipConfig|null;
  regime:'transition'|'legacy';post2028:number;pricing:'components'|'kit';moduleCost:number;inverterCost:number;kitCost:number;
  supplier:string;kitDescription:string;costsConfirmed:boolean;labor:number;structure:number;electrical:number;engineering:number;freight:number;extras:Extra[];
  margin:number;taxes:number;commission:number;commissionBasis?:CommissionBasis;minimumProfit?:number;minimumNetMargin?:number;discount:number;downPayment:number;months:number;interest:number;financeFees:number;
@@ -58,7 +61,8 @@ export const DEFAULT_INPUT:SolarInput={
  reservePct:30,autoTarget:true,criticalMonth:false,billReference:'',consumerUnit:'',billTotal:0,billConsumption:0,billText:'',billFileName:'',billReviewed:false,billAnalysis:null,
  consumption:1000,target:1300,monthlyConsumption:Array(12).fill(1000),detailedConsumption:false,
  hsp:[4.3,4.1,4.2,4.3,4.6,4.8,5.1,5.4,5.4,5.3,5.0,4.6],pr:80,shade:0,moduleW:610,moduleArea:2.7,manualModules:0,inverterKw:8,phase:30,selfUse:35,
- tariffName:'Equatorial Pará',tariff:1.32,fioB:0.4815,tariffConfirmed:false,tariffSource:'Referência das contas reais Equatorial Pará 2025–2026 (KB 21): tarifa com tributos R$ 1,32/kWh; Fio B integral R$ 0,37935 sem tributos (R$ 0,4815 com tributos); tributos SCEE sobre a compensação derivados da fatura GD2 10/2026; CIP por faixa de consumo. Conferir na fatura do cliente.',tariffValidUntil:'',lighting:155,otherFixed:0,startYear:2026,regime:'transition',post2028:100,
+ tariffName:'Equatorial Pará',tariff:1.326789,fioB:0.482465,tariffConfirmed:false,tariffSource:'REH ANEEL 3.608/2026 (KB 26): tarifa B1 sem tributos R$ 1,04322/kWh; gross-up 1,271821 (ICMS 19% + PIS 0,4231% + COFINS 1,9495% da fatura 10/2026 — PIS/COFINS variam mês a mês) → R$ 1,326789/kWh com tributos; Fio B integral R$ 0,37935 sem tributos (R$ 0,482465 com tributos; parcela 2026 R$ 0,28948); tributos SCEE derivados da fatura GD2 10/2026; CIP pelo motor municipal (alíquota × B4a R$ 573,77). Conferir na fatura do cliente.',tariffValidUntil:'2027-08-06',lighting:142.52,otherFixed:0,startYear:2026,regime:'transition',post2028:100,
+ cip:cipConfigFor('Ananindeua','residencial'),
  pricing:'components',moduleCost:390,inverterCost:4200,kitCost:12000,supplier:'',kitDescription:'',costsConfirmed:false,labor:110,structure:75,electrical:800,engineering:1000,freight:450,extras:[],
  margin:25,taxes:0,commission:0,discount:0,downPayment:0,months:84,interest:1.49,financeFees:0,inflation:4,degradation:0.5,maintenance:0.5,discountRate:8,replacementYear:12,replacementCost:4000,validity:15,
  notes:'Valores sujeitos à vistoria e à confirmação das condições de instalação.',scope:'Projeto e homologação; fornecimento de equipamentos; instalação; materiais elétricos previstos; configuração do monitoramento.',status:'Rascunho',hspConfirmed:false,
@@ -70,24 +74,22 @@ export function fioFactor(year:number,regime:string,post2028:number){
  if(year<=2028)return Math.min(0.9,(year-2022)*0.15);
  return post2028/100;
 }
-// CIP (iluminação pública) por faixa de consumo mensal, a partir das contas reais
-// Equatorial Pará 2025–2026 (KB 21): acima de 1.000 kWh a CIP observada foi
-// R$ 139–167; na faixa baixa, a fatura residencial de 355 kWh (07/2026) cobrou
-// R$ 53,48 — a premissa anterior de R$ 35 ficou refutada pela evidência.
-// A CIP é municipal: o valor da fatura do cliente sempre prevalece.
-export function cipForConsumption(monthlyKwh:number){
- if(monthlyKwh<=500)return 53.48;
- if(monthlyKwh<=1500)return 155;
- return 160;
+// CIP (iluminação pública) pelo motor municipal (lib/cip.ts): alíquota da
+// faixa × B4a vigente (REH 3.608/2026), com tabela legal, provisória rotulada
+// ou estimativa declarada conforme o município (KB 24–26). Mantida a
+// assinatura histórica para os chamadores existentes.
+export function cipForConsumption(monthlyKwh:number,municipality='Ananindeua',cipClass:CipClass='residencial',billCip?:number|null){
+ return cipForBand(municipality,cipClass,monthlyKwh,billCip).value;
 }
+export {resolveCip};
 // Tributos sobre o benefício SCEE (GD2): o benefício da compensação é
 // creditado sem tributos e os tributos incidem sobre ele — na fatura real
 // GD2 de 10/2026 (KB 21, Cliente B, bifásico): Benefício Bruto R$ 649,80,
 // Líquido R$ 511,96; a diferença de R$ 137,84 é exatamente ICMS+PIS/COFINS do
 // bruto (0,1379/kWh compensado). A base do benefício por kWh é o preço de
 // compensação menos a parcela Fio B, ou seja tarifa − 2×parcela (valores com
-// tributos); a parcela tributária é 1 − 1/1,26921 (gross-up da fatura de
-// referência: ICMS 19% + PIS 0,4231% + COFINS 1,9495%). Sem encargo
+// tributos); a parcela tributária é 0,21207 (KB 26: com a tarifa vigente,
+// 2026: R$ 0,15859/kWh · 2027: R$ 0,12790 · 2028: R$ 0,09720). Sem encargo
 // informado no projeto, usa-se esta derivação como hipótese a conferir na
 // fatura do cliente; no regime legacy (GD1) a fatura real não mostra o
 // encargo (compensação líquida zero), então vale zero.
@@ -111,8 +113,13 @@ export function monthlyBill(consumption:number,generation:number,p:SolarInput,ye
  const energy=uncovered*p.tariff*escalation,grid=credit*p.fioB*escalation*fioFactor(year,p.regime,p.post2028),floor=p.phase*p.tariff*escalation;
  const compensationTax=credit*compensationTaxPerKwh(p,year)*escalation;
  const energyTerm=p.regime!=='legacy'&&credit>0&&uncovered<=0?0:Math.max(floor,energy);
- const fixed=p.lighting+p.otherFixed,after=energyTerm+grid+compensationTax+fixed,before=Math.max(floor,consumption*adjustment*p.tariff*escalation)+fixed;
- return {before,after,savings:before-after,direct,imported,billableImported,meterAdjustmentKwh:imported-billableImported,injected,credit,uncovered,surplus:Math.max(0,injected-credit),grid,compensationTax,energy,floor,floorComplement:energyTerm-energy,fixed,
+ // CIP mês a mês pelo motor municipal: faixa pré-solar pelo consumo faturado;
+ // pós-solar pela regra do município (Ananindeua: retirado do mês; Santarém:
+ // consumo total; demais: mesma faixa, conservador). A B4a só muda na REH
+ // anual, por isso a CIP não acompanha o reajuste tarifário da projeção.
+ const cip=resolveCip(p.cip,p.lighting,consumption*adjustment,billableImported,consumption*adjustment);
+ const fixed=cip.after.value+p.otherFixed,fixedBefore=cip.before.value+p.otherFixed,after=energyTerm+grid+compensationTax+fixed,before=Math.max(floor,consumption*adjustment*p.tariff*escalation)+fixedBefore;
+ return {before,after,savings:before-after,direct,imported,billableImported,meterAdjustmentKwh:imported-billableImported,injected,credit,uncovered,surplus:Math.max(0,injected-credit),grid,compensationTax,energy,floor,floorComplement:energyTerm-energy,fixed,fixedBefore,cipBefore:cip.before.value,cipAfter:cip.after.value,cip,
   openingCredits,closingCredits:Math.max(0,openingCredits+injected-credit),creditsUsed:Math.min(openingCredits,credit)};
 }
 export function simulateEnergyYears(consumption:number[],generation:number[],p:SolarInput,years=25){
@@ -175,6 +182,16 @@ export function calculate(p:SolarInput){
  if(scenario!=='current')warnings.push('Consumo futuro informado como hipótese. A comparação com a conta atual envolve quantidades de energia diferentes; confira também o cenário sem solar para a mesma demanda futura.');
  if(reference)warnings.push('Cenário de referência contratual: geração informada, não medida, distribuída pelo perfil solar do cenário. Investimento do contrato, sem inferir custo interno ou quitação.');
  if(!p.tariffConfirmed)warnings.push('Confira a tarifa efetiva e o Fio B na fatura ou tabela oficial.');
+ if(p.cip&&p.cip.mode==='auto'){
+  const cipSample=bills[0]?.cip;
+  if(p.cip.declaredDefault)warnings.push('Município/classe da CIP assumidos por ausência no cadastro (Ananindeua/residencial) — confirmar com o cliente antes da proposta final.');
+  if(cipSample&&cipSample.status==='estimativa')warnings.push(`CIP de ${cipSample.municipality} sem tabela legal localizada: estimativa declarada pelo molde Belém-grupo (alíquota × B4a vigente). Confirmar o valor na fatura do cliente.`);
+  if(cipSample&&cipSample.status==='provisorio')warnings.push(`CIP de ${cipSample.municipality} provisória (simulação % × B4a), a confirmar com o município. Confirmar o valor na fatura do cliente.`);
+  if(cipSample&&cipSample.status==='legal-ressalva')warnings.push(`CIP de ${cipSample.municipality} pela tabela legal localizada, com ressalva de alteração posterior a confirmar. Confirmar o valor na fatura do cliente.`);
+  if(cipSample&&cipSample.postRule==='retirado')warnings.push(`CIP de ${cipSample.municipality}: faixa pós-solar pelo consumo retirado da rede em cada mês (evidência de fatura GD2 real); o solar pode baixar a faixa da iluminação pública. A regra varia por município.`);
+  if(cipSample&&cipSample.postRule==='consumo-total')warnings.push(`CIP de ${cipSample.municipality}: a lei cobra pelo consumo total, desconsiderando créditos — o solar não baixa a faixa da iluminação pública neste município.`);
+  if(cipSample&&cipSample.status==='fatura')warnings.push(`CIP de ${cipSample.municipality} pelo valor real da fatura do cliente (município sem tabela localizada), mantida dos dois lados da conta.`);
+ }
  if(p.billFileName&&!p.tariffConfirmed&&p.fioB===0&&p.regime!=='legacy')warnings.push('Fio B ainda não informado: o custo com solar é parcial, a economia é um limite superior e o retorno precisa ser recalculado após conferir essa componente.');
  if(p.billFileName&&bills.some(b=>b.credit>0)&&!p.compensationTax)warnings.push('Tributos SCEE sobre a compensação estimados pela referência da fatura real GD2 10/2026 (KB 21); confira o encargo na fatura do cliente. Uma alíquota de zero exige confirmação expressa.');
  if(!p.costsConfirmed)warnings.push('Equipamentos e serviços usam custos de referência; confirme as cotações.');

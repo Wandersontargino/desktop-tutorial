@@ -28,7 +28,7 @@ export function observedProjectionCharges(p:SolarInput,b:BillReading):SolarInput
  if(p.projectMode==='expansion'||p.regime!=='transition'||!sameBillCustomer(p.billAnalysis,b)||!x.complete||b.solar?.gridRegime!=='GD2'||year<2023||year>2028||x.gridRate===null||x.compensationTaxPerKwh===null)throw new Error('Confira o vínculo, a conciliação e o enquadramento GD2 antes de usar estas despesas.');
  const fioB=x.gridRate/factor;if(!(fioB>0&&fioB<=p.tariff))throw new Error('A componente observada não é compatível com a tarifa integral informada.');
  const recurringCharges=[...(x.flag?[{id:'observed_flag',label:'Bandeira observada na fatura solar',amount:x.flag,kind:'flag' as const}]:[]),...(x.other?[{id:'observed_other',label:'Outras despesas observadas na fatura solar',amount:x.other,kind:'other' as const}]:[])];
- return {...p,fioB,fioBReference:null,tariffConfirmed:false,lighting:x.lighting,otherFixed:x.flag+x.other,recurringCharges,
+ return {...p,fioB,fioBReference:null,tariffConfirmed:false,lighting:x.lighting,cip:p.cip?{...p.cip,mode:'manual' as const,billCip:x.lighting,source:'CIP observada na fatura solar '+b.reference+'; valor cobrado no ciclo, mantido dos dois lados até a próxima REH/fatura'}:p.cip,otherFixed:x.flag+x.other,recurringCharges,
   compensationTax:{perKwh:x.compensationTaxPerKwh,source:'Diferença SCEE bruta/líquida observada na fatura '+b.reference+'; hipótese por kWh.',reference:b.reference,confirmed:false},
   tariffSource:(p.tariffSource+' · Despesas observadas '+b.reference+': Fio B efetivo da linha GD2 dividido por '+(factor*100)+'% para obter a componente bruta integral; SCEE adicional, CIP e bandeira. A tarifa integral de energia não foi atualizada por esta ação.').slice(0,1500)};
 }

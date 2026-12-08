@@ -1,8 +1,9 @@
 import {DEFAULT_INPUT,cipForConsumption,type SolarInput,type LeadSource} from './solar.ts';
+import {cipClassFromText,cipConfigFor,cipForBand,type CipClass} from './cip.ts';
 import {brNumber,type BillHistory} from './bill.ts';
 import type {ClientProfile} from './client-project.ts';
 
-export type LeadInput={name:string;city:string;billValue:number;source:LeadSource;contact:string;phone:string;email:string;externalId:string;consumptionKwh?:number;averageConsumptionKwh?:number;tariff?:number;lighting?:number;billReference?:string;phase?:30|50|100;distributor?:string;classification?:string;history?:BillHistory[]};
+export type LeadInput={name:string;city:string;billValue:number;source:LeadSource;contact:string;phone:string;email:string;externalId:string;consumptionKwh?:number;averageConsumptionKwh?:number;tariff?:number;lighting?:number;billReference?:string;phase?:30|50|100;distributor?:string;classification?:string;municipality?:string;cipClass?:CipClass;history?:BillHistory[]};
 
 const SOURCE_ALIASES:Record<string,LeadSource>={simulador:'simulador',simulator:'simulador',quiz:'quiz',direct:'direct',dm:'direct',instagram:'direct',manual:'manual'};
 const MONTH_ABBR:Record<string,string>={jan:'01',fev:'02',mar:'03',abr:'04',mai:'05',jun:'06',jul:'07',ago:'08',set:'09',out:'10',nov:'11',dez:'12'};
@@ -65,6 +66,10 @@ export function normalizeLeadPayload(raw:unknown):Record<string,unknown>{
  if(distributor!==undefined)normalized.distributor=String(distributor);
  const classification=pick('classification','classificacao','classificação');
  if(classification!==undefined)normalized.classification=String(classification);
+ const municipality=pick('municipality','municipio','município','cidadeInstalacao','cidade_instalacao');
+ if(municipality!==undefined)normalized.municipality=String(municipality);
+ const cipClass=cipClassFromText(String(pick('cipClass','classeCip','classe','classeConsumo','classe_consumo')??classification??''));
+ if(cipClass)normalized.cipClass=cipClass;
  const history=normalizeHistory(pick('history','historico','histórico','historicoConsumo'));
  if(history!==undefined)normalized.history=history;
  return normalized;
@@ -111,7 +116,12 @@ export function draftProposalFromLead(lead:LeadInput,receivedAt:string):SolarInp
  const sizingConsumption=hasRealConsumption?(stats.average??stats.billConsumption):estimatedConsumption;
  const monthlyConsumption=Array(12).fill(sizingConsumption);
  stats.history.forEach(h=>{monthlyConsumption[Number(h.period.slice(5))-1]=h.kwh;});
- const pendingFields=hasRealConsumption?[...(lead.tariff?[]:['tarifa']),'custos','irradiação (HSP)']:['fatura','consumo (kWh)','tarifa','custos','irradiação (HSP)'];
+ // Município + classe da CIP: do cadastro/fatura quando vierem; ausentes,
+ // assumem Ananindeua/residencial de forma declarada (pendência registrada).
+ const cip=cipConfigFor(lead.municipality??lead.city,lead.cipClass??lead.classification,{billCip:lead.lighting??null});
+ const cipAtSizing=cipForBand(cip.municipality,cip.cipClass,sizingConsumption,cip.billCip);
+ const cipPending=[...(cip.declaredDefault?['município e classe da CIP']:[]),...(cipAtSizing.status==='estimativa'||cipAtSizing.status==='provisorio'?['CIP (a confirmar na fatura)']:[])];
+ const pendingFields=hasRealConsumption?[...(lead.tariff?[]:['tarifa']),...cipPending,'custos','irradiação (HSP)']:['fatura','consumo (kWh)','tarifa',...cipPending,'custos','irradiação (HSP)'];
  const received=new Date(receivedAt);
  return {...structuredClone(DEFAULT_INPUT),
   client:lead.name.trim(),city:lead.city.trim(),phone,email,
@@ -119,12 +129,12 @@ export function draftProposalFromLead(lead:LeadInput,receivedAt:string):SolarInp
   consumption:sizingConsumption,target:sizingConsumption,monthlyConsumption,detailedConsumption:stats.history.length===12,
   tariff:lead.tariff??DEFAULT_INPUT.tariff,tariffName:lead.distributor?.trim()||DEFAULT_INPUT.tariffName,
   tariffConfirmed:false,tariffSource:hasRealConsumption&&lead.tariff?`Conta de luz enviada pelo cliente${lead.billReference?` (referência ${lead.billReference.trim()})`:''}, confirmada por ele no atendimento`:'',
-  lighting:lead.lighting??cipForConsumption(sizingConsumption),phase:lead.phase??DEFAULT_INPUT.phase,
+  lighting:cipAtSizing.value,cip,phase:lead.phase??DEFAULT_INPUT.phase,
   costsConfirmed:false,hspConfirmed:false,isSimulation:false,
   startYear:received.getFullYear(),startMonth:received.getMonth(),
   status:'Rascunho',crmStage:'novo',
   // As observações são texto do cliente; o contexto interno do lead vive em leadIntake e no aviso do editor.
   notes:'Valores sujeitos à vistoria e à confirmação das condições de instalação.',
-  leadIntake:{source:lead.source,externalId:lead.externalId,billValue:lead.billValue,receivedAt,estimatedConsumption:!hasRealConsumption,pendingFields,...(hasRealConsumption?{consumptionKwh:stats.billConsumption,...(stats.average?{averageConsumptionKwh:stats.average}:{}),...(lead.billReference?{billReference:lead.billReference.trim()}:{})}:{})},
+  leadIntake:{source:lead.source,externalId:lead.externalId,billValue:lead.billValue,receivedAt,estimatedConsumption:!hasRealConsumption,pendingFields,municipality:cip.municipality,cipClass:cip.cipClass,cipStatus:cipAtSizing.status,cipDeclaredDefault:!!cip.declaredDefault,...(hasRealConsumption?{consumptionKwh:stats.billConsumption,...(stats.average?{averageConsumptionKwh:stats.average}:{}),...(lead.billReference?{billReference:lead.billReference.trim()}:{})}:{})},
  };
 }

@@ -50,7 +50,7 @@ export function financialComparison(p:SolarInput,basis:ComparisonBasis=p.compari
  if(p.billFileName&&!p.billReviewed)checks.push('Leitura da fatura a conferir');
  if(bill?.special)checks.push('Tarifa Social: benefícios e mínimo especial ainda não recalculados');
  if(usesInvoice&&Math.abs(current-c.before)>.02)checks.push('Reprodução tarifária difere da fatura; conciliar lançamentos');
- const fixed=p.lighting+p.otherFixed;
+ const fixed=c.bills.reduce((s,b)=>s+b.cipBefore,0)/12+p.otherFixed;
  let accumulated=-c.price,payback:number|null=null;
  const annual=c.annual.slice(1).map(a=>{
   const escalation=(1+p.inflation/100)**(a.year-1),before=usesInvoice?(Math.max(0,current-fixed)*escalation+fixed)*12:a.beforeCost;

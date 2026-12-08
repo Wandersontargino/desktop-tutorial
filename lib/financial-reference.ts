@@ -1,4 +1,5 @@
 import type {SolarInput} from './solar';
+import {resolveCip} from './cip.ts';
 import {sameBillCustomer} from './bill-reconciliation.ts';
 export function financialReference(p:SolarInput){
  const b=p.billAnalysis,basis=p.referenceBasis??'last';
@@ -11,6 +12,6 @@ export function financialReference(p:SolarInput){
  const selected=basis==='peak'?[history.reduce((a,h)=>h.kwh>a.kwh?h:a)]:history;
  const kwh=selected.reduce((s,h)=>s+h.kwh,0)/selected.length;
  const observed=selected.map(h=>unique.find(x=>key(x.reference)===key(h.period)));
- const complete=observed.every(Boolean),amount=complete?observed.reduce((s,x)=>s+x!.recurringTotal,0)/observed.length:kwh*p.tariff+p.lighting+p.otherFixed;
+ const complete=observed.every(Boolean),amount=complete?observed.reduce((s,x)=>s+x!.recurringTotal,0)/observed.length:kwh*p.tariff+resolveCip(p.cip,p.lighting,kwh,kwh,kwh).before.value+p.otherFixed;
  return {basis,amount:Math.round(amount*100)/100,kwh,estimated:!complete,label:basis==='peak'?`Pico de consumo · ${selected[0].period}`:`Média de ${history.length} meses${history.length<12?' · histórico parcial':''}`,source:complete?'Média dos valores recorrentes das faturas importadas correspondentes.':`Valor em reais estimado com ${kwh.toFixed(2)} kWh e a tarifa atual do cenário; não é média monetária comprovada das contas históricas.`};
 }

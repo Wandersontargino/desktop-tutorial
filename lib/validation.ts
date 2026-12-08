@@ -40,11 +40,12 @@ export const inputSchema=z.object({
  consumption:n(1,1e6),target:n(1,1e6),monthlyConsumption:z.array(n(0,1e6)).length(12),detailedConsumption:z.boolean(),
  hsp:z.array(n(0.1,9)).length(12),pr:n(10,100),shade:n(0,90),moduleW:n(100,1000),moduleArea:n(0.1,10),manualModules:n(0,100000).int(),inverterKw:n(0.1,10000),phase:z.union([z.literal(30),z.literal(50),z.literal(100)]),selfUse:n(0,100),
  tariffName:text(),tariff:n(0.01,10),fioB:n(0,10),tariffConfirmed:z.boolean(),tariffSource:text(1500),tariffValidUntil:text(10),lighting:n(),otherFixed:n(),startYear:n(2023,2100).int(),regime:z.enum(['transition','legacy']),post2028:n(0,200),
+ cip:z.object({municipality:text(300),cipClass:z.enum(['residencial','comercial','industrial','at','rural']),mode:z.enum(['auto','manual']),billCip:n().nullable().optional(),source:text(1500),declaredDefault:z.boolean().optional()}).nullable().optional(),
  pricing:z.enum(['components','kit']),moduleCost:n(),inverterCost:n(),kitCost:n(),supplier:text(),kitDescription:text(1000),costsConfirmed:z.boolean(),labor:n(),structure:n(),electrical:n(),engineering:n(),freight:n(),
  extras:z.array(z.object({id:text(100),name:text(),quantity:n(0,1e6),unit:n()})).max(100),margin:n(0,90),taxes:n(0,50),commission:n(0,50),commissionBasis:z.enum(['sale','profit']).optional(),minimumProfit:n().optional(),minimumNetMargin:n(0,90).optional(),discount:n(0,90),downPayment:n(),months:n(1,MAX_FINANCING_MONTHS).int(),interest:n(0,20),financeFees:n(),
  inflation:n(0,30),degradation:n(0,10),maintenance:n(0,20),discountRate:n(0,50),replacementYear:n(0,25).int(),replacementCost:n(),validity:n(1,365).int(),notes:text(6000),scope:text(6000),status:z.enum(['Rascunho','Enviada','Negociação','Aprovada','Perdida','Arquivada']),hspConfirmed:z.boolean(),
  crmStage:z.enum(['novo','contato','proposta_enviada','negociacao','ganho','perdido']).optional(),
- leadIntake:z.object({source:z.enum(['simulador','quiz','direct','manual']),externalId:text(100),billValue:n(0,1e6),receivedAt:text(40),estimatedConsumption:z.boolean(),pendingFields:z.array(text(60)).max(20),consumptionKwh:n(0,1e6).optional(),averageConsumptionKwh:n(0,1e6).optional(),billReference:text(100).optional()}).nullable().optional(),
+ leadIntake:z.object({source:z.enum(['simulador','quiz','direct','manual']),externalId:text(100),billValue:n(0,1e6),receivedAt:text(40),estimatedConsumption:z.boolean(),pendingFields:z.array(text(60)).max(20),consumptionKwh:n(0,1e6).optional(),averageConsumptionKwh:n(0,1e6).optional(),billReference:text(100).optional(),municipality:text(300).optional(),cipClass:z.enum(['residencial','comercial','industrial','at','rural']).optional(),cipStatus:text(60).optional(),cipDeclaredDefault:z.boolean().optional()}).nullable().optional(),
 }).superRefine((p,c)=>{
  if(p.selfUseBasis?.confirmed&&(!p.selfUseBasis.source.trim()||Math.abs(p.selfUseBasis.percent-p.selfUse)>.000001))c.addIssue({code:'custom',message:'Confira a fonte e o percentual de uso direto do cenário.',path:['selfUseBasis']});
  if(p.billingAdjustment?.confirmed&&!p.billingAdjustment.source.trim())c.addIssue({code:'custom',message:'Informe a fonte do ajuste entre medição e faturamento.',path:['billingAdjustment']});
@@ -91,6 +92,8 @@ export const leadIntakeSchema=z.object({
  phase:z.union([z.literal(30),z.literal(50),z.literal(100)]).optional(),
  distributor:z.string().trim().max(300).optional(),
  classification:z.string().trim().max(300).optional(),
+ municipality:z.string().trim().max(300).optional(),
+ cipClass:z.enum(['residencial','comercial','industrial','at','rural']).optional(),
  history:z.array(z.object({period:z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/,'Informe o período do histórico como AAAA-MM.'),kwh:z.number().finite().min(0).max(1e6)}).strict()).max(12).optional(),
 }).strict().superRefine((lead,c)=>{
  if(lead.history&&new Set(lead.history.map(h=>h.period)).size!==lead.history.length)c.addIssue({code:'custom',message:'O histórico da conta não pode repetir o mesmo mês.',path:['history']});

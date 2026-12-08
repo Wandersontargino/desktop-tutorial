@@ -158,14 +158,34 @@ test('lead com dados da conta usa o consumo real e reduz as pendências',()=>{
  assert.equal(draft.leadIntake.estimatedConsumption,false);assert.equal(draft.leadIntake.consumptionKwh,409);
  assert.deepEqual(draft.leadIntake.pendingFields,['custos','irradiação (HSP)']);
  assert.equal(draft.tariff,1.32);assert.equal(draft.tariffConfirmed,false);assert.match(draft.tariffSource,/confirmada por ele/);
- assert.equal(draft.lighting,35);assert.equal(draft.phase,30);assert.equal(draft.tariffName,'Equatorial Pará');
+ // CIP pelo motor municipal: Ananindeua residencial na faixa do consumo
+ // médio (401–500 kWh) = R$ 71,20; a CIP da fatura (35) fica registrada
+ // como evidência em cip.billCip, mas a tabela legal vigente governa.
+ assert.equal(draft.lighting,71.20);assert.equal(draft.cip.municipality,'Ananindeua');assert.equal(draft.cip.cipClass,'residencial');assert.equal(draft.cip.billCip,35);
+ assert.equal(draft.leadIntake.municipality,'Ananindeua');assert.equal(draft.leadIntake.cipStatus,'legal');assert.equal(draft.leadIntake.cipDeclaredDefault,false);
+ assert.equal(draft.phase,30);assert.equal(draft.tariffName,'Equatorial Pará');
  assert.equal(draft.document,'');assert.equal(draft.address,'');assert.equal(draft.consumerUnit,'');
  assert.equal(inputSchema.safeParse(draft).success,true);
  const estimated=draftProposalFromLead(lead({billValue:574.88}),'2026-12-08T12:00:00.000Z');
- assert.equal(estimated.consumption,436);
+ assert.equal(estimated.consumption,433);
  assert.ok(calculate(draft).avgConsumption<calculate(estimated).avgConsumption);
 });
 
+test('intake carrega município e classe da CIP, com padrão declarado quando ausentes',()=>{
+ const marituba=draftProposalFromLead(billLead({city:'Marituba • PA',municipality:'Marituba'}),'2026-12-08T12:00:00.000Z');
+ // Sem tabela: vale a CIP real da fatura (35), dos dois lados.
+ assert.equal(marituba.cip.municipality,'Marituba');assert.equal(marituba.lighting,35);assert.equal(marituba.leadIntake.cipStatus,'fatura');
+ const semFatura=draftProposalFromLead(lead({city:'Marituba • PA',billValue:574.88}),'2026-12-08T12:00:00.000Z');
+ assert.equal(semFatura.leadIntake.cipStatus,'estimativa');
+ assert.ok(semFatura.leadIntake.pendingFields.includes('CIP (a confirmar na fatura)'));
+ const comercial=draftProposalFromLead(billLead({classification:'Comercial'}),'2026-12-08T12:00:00.000Z');
+ assert.equal(comercial.cip.cipClass,'comercial');assert.equal(comercial.lighting,178.21);
+ const semDados=draftProposalFromLead({...lead({billValue:574.88}),city:'Cidade Nova'},'2026-12-08T12:00:00.000Z');
+ assert.equal(semDados.leadIntake.cipDeclaredDefault,true);
+ assert.ok(semDados.leadIntake.pendingFields.includes('município e classe da CIP'));
+ const aliases=normalizeLeadPayload({nome:'X',cidade:'Belém',valorConta:600,origem:'direct',municipio:'Santarém',classe:'comercial'});
+ assert.equal(aliases.municipality,'Santarém');assert.equal(aliases.cipClass,'comercial');
+});
 test('histórico de 12 meses vira consumo detalhado por mês do calendário',()=>{
  const draft=draftProposalFromLead(billLead(),'2026-12-08T12:00:00.000Z');
  assert.equal(draft.detailedConsumption,true);
