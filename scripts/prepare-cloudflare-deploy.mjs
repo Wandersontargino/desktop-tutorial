@@ -35,6 +35,7 @@ config.vars = {
   COOPSUN_OWNER_ID: ownerId,
   COOPSUN_OWNER_EMAIL: ownerEmail,
   COOPSUN_LEAD_INTAKE_OWNER_ID: ownerId,
+  WHATSAPP_API_ENABLED: 'false',
 };
 writeFileSync(configPath, JSON.stringify(config));
 console.log(`dist/server/wrangler.json pronto: Worker coopsun-solar, D1 ${databaseId}, dono ${ownerId}.`);

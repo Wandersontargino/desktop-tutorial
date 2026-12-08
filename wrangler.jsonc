@@ -11,13 +11,14 @@
     {
       "binding": "DB",
       "database_name": "coopsun-solar",
-      "database_id": "PREENCHER_COM_O_ID_DO_D1",
+      "database_id": "755e1528-802f-41a0-8717-1787bb77c43c",
       "migrations_dir": "drizzle"
     }
   ],
   "vars": {
     "COOPSUN_OWNER_ID": "wanderson-targino",
     "COOPSUN_OWNER_EMAIL": "wanderson.targino@gmail.com",
-    "COOPSUN_LEAD_INTAKE_OWNER_ID": "wanderson-targino"
+    "COOPSUN_LEAD_INTAKE_OWNER_ID": "wanderson-targino",
+    "WHATSAPP_API_ENABLED": "false"
   }
 }

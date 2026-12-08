@@ -1,0 +1,6 @@
+SigAgente;DscSubGrupo;DscModalidadeTarifaria;DscBaseTarifaria;DscClasse;DscSubClasse;DscDetalhe;DscUnidadeTerciaria;DatInicioVigencia;DatFimVigencia;VlrTE;VlrTUSD
+EQUATORIAL PA;B1;Convencional;Tarifa de Aplicação;Residencial;Residencial;Não se aplica;MWh;2026-09-18;2027-08-06;288,92;754,30
+EQUATORIAL PA;B1;Convencional;Tarifa de Aplicação;Residencial;Residencial;SCEE;MWh;2026-09-18;2027-08-06;-14,00;754,30
+EQUATORIAL PA;B1;Convencional;Tarifa de Aplicação;Residencial;Residencial;Não se aplica;MWh;2025-09-18;2026-09-17;270,10;710,55
+EQUATORIAL MA;B1;Convencional;Tarifa de Aplicação;Residencial;Residencial;Não se aplica;MWh;2026-09-18;2027-08-06;250,00;600,00
+EQUATORIAL PA;B1;Convencional;Tarifa de Aplicação;Residencial;Residencial Desconto Social;Não se aplica;MWh;2026-09-18;2027-08-06;288,92;754,30

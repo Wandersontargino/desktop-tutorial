@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, real, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
 export const records = sqliteTable('solar_records', {
  id:text('id').primaryKey(),ownerId:text('owner_id').notNull(),kind:text('kind').notNull(),
  payload:text('payload').notNull(),revision:integer('revision').notNull().default(1),
@@ -44,3 +44,42 @@ export const intakeAttempts = sqliteTable('intake_attempts', {
  id:text('id').primaryKey(),ipHash:text('ip_hash').notNull(),success:integer('success').notNull().default(0),
  attemptedAt:text('attempted_at').notNull(),
 },t=>[index('intake_attempts_ip_time').on(t.ipHash,t.attemptedAt)]);
+
+// WhatsApp Cloud API (integração pronta para ligar; flag WHATSAPP_API_ENABLED).
+// whatsapp_events guarda só metadados (hash do wa_id, nunca número em claro
+// nem texto de mensagem). Conversas só existem para contatos comerciais.
+export const whatsappEvents = sqliteTable('whatsapp_events', {
+ id:text('id').primaryKey(),wamid:text('wamid').notNull(),waIdHash:text('wa_id_hash').notNull(),
+ eventType:text('event_type').notNull(),messageType:text('message_type').notNull(),
+ decision:text('decision').notNull(),reason:text('reason').notNull(),
+ eventAt:text('event_at').notNull(),receivedAt:text('received_at').notNull(),
+},t=>[uniqueIndex('whatsapp_events_wamid').on(t.wamid),index('whatsapp_events_received').on(t.receivedAt),index('whatsapp_events_wa_hash').on(t.waIdHash,t.receivedAt)]);
+
+export const whatsappConversations = sqliteTable('whatsapp_conversations', {
+ waId:text('wa_id').primaryKey(),waIdHash:text('wa_id_hash').notNull(),
+ state:text('state').notNull().default('aguardando_dados'),greetedAt:text('greeted_at'),
+ leadId:text('lead_id'),clientId:text('client_id'),proposalId:text('proposal_id'),
+ collectedName:text('collected_name'),collectedCity:text('collected_city'),
+ collectedBillValue:real('collected_bill_value'),collectedHomeOwnership:text('collected_home_ownership'),
+ firstSeenAt:text('first_seen_at').notNull(),lastSeenAt:text('last_seen_at').notNull(),updatedAt:text('updated_at').notNull(),
+},t=>[index('whatsapp_conversations_state').on(t.state,t.updatedAt)]);
+
+export const whatsappOutbound = sqliteTable('whatsapp_outbound', {
+ id:text('id').primaryKey(),waId:text('wa_id').notNull(),kind:text('kind').notNull(),
+ templateName:text('template_name'),providerMessageId:text('provider_message_id'),
+ status:text('status').notNull(),error:text('error'),createdAt:text('created_at').notNull(),
+},t=>[index('whatsapp_outbound_wa').on(t.waId,t.createdAt)]);
+
+// Cache de estimativas PVGIS (TTL de 180 dias aplicado na leitura).
+export const pvgisCache = sqliteTable('pvgis_cache', {
+ cacheKey:text('cache_key').primaryKey(),lat:real('lat').notNull(),lon:real('lon').notNull(),
+ peakpower:real('peakpower').notNull(),payload:text('payload').notNull(),fetchedAt:text('fetched_at').notNull(),
+},t=>[index('pvgis_cache_fetched_at').on(t.fetchedAt)]);
+
+// Conferências de tarifa ANEEL do job mensal. Divergência gera alerta para
+// conferência humana; o parâmetro adotado nunca muda por esta tabela.
+export const aneelAlerts = sqliteTable('aneel_alerts', {
+ id:text('id').primaryKey(),checkedAt:text('checked_at').notNull(),agent:text('agent').notNull(),
+ divergente:integer('divergente').notNull().default(0),detalhes:text('detalhes').notNull(),
+ fonte:text('fonte').notNull(),createdAt:text('created_at').notNull(),
+},t=>[index('aneel_alerts_checked_at').on(t.checkedAt)]);
