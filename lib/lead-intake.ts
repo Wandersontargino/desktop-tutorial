@@ -1,4 +1,4 @@
-import {DEFAULT_INPUT,type SolarInput,type LeadSource} from './solar.ts';
+import {DEFAULT_INPUT,cipForConsumption,type SolarInput,type LeadSource} from './solar.ts';
 import {brNumber,type BillHistory} from './bill.ts';
 import type {ClientProfile} from './client-project.ts';
 
@@ -119,7 +119,7 @@ export function draftProposalFromLead(lead:LeadInput,receivedAt:string):SolarInp
   consumption:sizingConsumption,target:sizingConsumption,monthlyConsumption,detailedConsumption:stats.history.length===12,
   tariff:lead.tariff??DEFAULT_INPUT.tariff,tariffName:lead.distributor?.trim()||DEFAULT_INPUT.tariffName,
   tariffConfirmed:false,tariffSource:hasRealConsumption&&lead.tariff?`Conta de luz enviada pelo cliente${lead.billReference?` (referência ${lead.billReference.trim()})`:''}, confirmada por ele no atendimento`:'',
-  lighting:lead.lighting??DEFAULT_INPUT.lighting,phase:lead.phase??DEFAULT_INPUT.phase,
+  lighting:lead.lighting??cipForConsumption(sizingConsumption),phase:lead.phase??DEFAULT_INPUT.phase,
   costsConfirmed:false,hspConfirmed:false,isSimulation:false,
   startYear:received.getFullYear(),startMonth:received.getMonth(),
   status:'Rascunho',crmStage:'novo',

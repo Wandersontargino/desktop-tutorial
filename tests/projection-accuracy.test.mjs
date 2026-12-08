@@ -32,7 +32,11 @@ test('leitura incompleta ou tarifa social não autoriza calibrar automaticamente
 });
 test('encargo adicional por kWh altera conta, caixa, parcelas+resíduo e fiscal uma só vez',()=>{
  const p=input({selfUse:0,phase:30,tariff:1,fioB:.3,lighting:50}),plain=monthlyBill(1000,1000,p,2026),priced=monthlyBill(1000,1000,{...p,compensationTax:{perKwh:.1,source:'Exemplo',reference:'10/2026',confirmed:true}},2026);
- assert.equal(priced.credit,1000);assert.equal(priced.compensationTax,100);assert.equal(priced.after-plain.after,100);
+ // Sem encargo informado, vale a derivação da fatura real GD2 (KB 21):
+ // (tarifa − 2×parcela Fio B) × 0,21207 por kWh compensado.
+ assert.equal(priced.credit,1000);assert.equal(priced.compensationTax,100);
+ assert.ok(Math.abs(plain.compensationTax-1000*(1-2*.3*.6)*.21207)<1e-9);
+ assert.ok(Math.abs(priced.after-plain.after-(100-plain.compensationTax))<1e-9);
  const q={...p,compensationTax:{perKwh:.1,source:'Exemplo',reference:'10/2026',confirmed:true}},x=financialComparison(q),f=projectExpenses(q);assert.equal(f.total,roundMoney(calculate(q).after));assert.equal(roundMoney(f.charges.reduce((s,c)=>s+c.gross,0)),f.total);assert.equal(roundMoney(f.net+f.knownTaxes+f.lighting+f.adjustment),f.total);assert.equal(roundMoney(x.after+x.maintenance+x.installment),x.financedTotal);
 });
 test('ausência de encargo SCEE não equivale a zero confirmado, mesmo com Fio B informado',()=>{
@@ -49,7 +53,7 @@ test('comparação financeira usa quantidade tarifada; dimensionamento mantém c
 test('créditos passam aos meses seguintes e não são antecipados de meses futuros',()=>{
  const p=input({selfUse:0,regime:'legacy',phase:30,tariff:1,fioB:0,inflation:0,degradation:0});
  const c=Array(12).fill(100),g=Array(12).fill(100);g[0]=300;g[1]=0;
- const bills=simulateEnergyYears(c,g,p,1)[0];assert.equal(bills[0].credit,70);assert.equal(bills[0].closingCredits,230);assert.equal(bills[1].openingCredits,230);assert.equal(bills[1].credit,70);assert.equal(bills[1].energy,30);
+ const bills=simulateEnergyYears(c,g,p,1)[0];assert.equal(bills[0].credit,100);assert.equal(bills[0].closingCredits,200);assert.equal(bills[1].openingCredits,200);assert.equal(bills[1].credit,100);assert.equal(bills[1].energy,0);assert.equal(bills[1].floorComplement,30);
  const reverse=simulateEnergyYears(c,[0,300,...g.slice(2)],p,1)[0];assert.equal(reverse[0].credit,0);assert.equal(reverse[0].energy,100);
 });
 test('créditos expiram em 60 ciclos e o saldo inicial de uma projeção nova é zero',()=>{
@@ -75,8 +79,11 @@ test('custos de compensação acima da economia são mostrados como perda, sem e
  const p=input({selfUse:0,tariff:1,fioB:.5,compensationTax:{perKwh:1,source:'Teste de limite',reference:'Manual',confirmed:true}}),b=monthlyBill(1000,1000,p,2026);assert.ok(b.after>b.before);assert.ok(b.savings<0);
 });
 
-test('despesas observadas GD2 reproduzem o total quando energia, período e tarifas são os mesmos',()=>{
- const b=parseBill(solar),p=input({billAnalysis:b,projectMode:'new',selfUse:0,tariff:1,lighting:0,otherFixed:0}),next=observedProjectionCharges(p,b);assert.equal(b.solar.gridRegime,'GD2');assert.equal(next.fioB,.5);assert.equal(next.lighting,50);assert.equal(next.otherFixed,2);assert.equal(next.compensationTax.perKwh,.1);assert.equal(roundMoney(monthlyBill(1000,1000,next,2026).after),452);assert.equal(p.fioB,.25);assert.equal(next.compensationTax.confirmed,false);assert.throws(()=>observedProjectionCharges({...p,projectMode:'expansion'},b));assert.throws(()=>observedProjectionCharges(p,{...b,solar:{...b.solar,gridRegime:'GD3'}}));
+test('despesas observadas GD2 projetam o total da fatura mais o custo de disponibilidade',()=>{
+ // A fatura sintética não itemiza disponibilidade; nas faturas reais GD2 o
+ // mínimo da ligação soma com a parcela Fio B (KB 21, Cliente B 10/2026):
+ // 452 da fatura + 30 do piso monofásico = 482 na projeção.
+ const b=parseBill(solar),p=input({billAnalysis:b,projectMode:'new',selfUse:0,tariff:1,lighting:0,otherFixed:0}),next=observedProjectionCharges(p,b);assert.equal(b.solar.gridRegime,'GD2');assert.equal(next.fioB,.5);assert.equal(next.lighting,50);assert.equal(next.otherFixed,2);assert.equal(next.compensationTax.perKwh,.1);assert.equal(roundMoney(monthlyBill(1000,1000,next,2026).after),452);assert.equal(p.fioB,.4815);assert.equal(next.compensationTax.confirmed,false);assert.throws(()=>observedProjectionCharges({...p,projectMode:'expansion'},b));assert.throws(()=>observedProjectionCharges(p,{...b,solar:{...b.solar,gridRegime:'GD3'}}));
 });
 
 test('encargo SCEE fracionário é arredondado apenas após a composição do cenário futuro',()=>{

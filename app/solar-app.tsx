@@ -42,7 +42,7 @@ type RecordData={id:string;kind:'proposal'|'settings'|'tariff'|'quote'|'client';
 type View='import'|'dashboard'|'editor'|'proposals'|'crm'|'presentation'|'clients'|'suppliers'|'tariffs'|'settings'|'method'|'commissions';
 const BASE_SETTINGS:SettingsData={company:'CoopSun Energy',tagline:'Soluções energéticas',cnpj:'',phone:'',email:'',website:'',address:'Ananindeua — Pará',representative:'Wanderson Targino',defaultLabor:110,defaultMargin:25};
 const SAMPLE_TARIFFS:Tariff[]=[
- {name:'Equatorial Pará',state:'PA',group:'B1 convencional',tariff:1.10,fioB:.25,source:'',start:'',end:'',confirmed:false,note:'Valor ilustrativo. Substitua pelos valores da fatura; não é a tarifa oficial atual.'},
+ {name:'Equatorial Pará',state:'PA',group:'B1 convencional',tariff:1.32,fioB:.4815,source:'Contas reais Equatorial Pará 2025–2026 (KB 21)',start:'',end:'',confirmed:false,note:'Referência das contas reais: tarifa com tributos R$ 1,32/kWh; Fio B integral R$ 0,37935 sem tributos (R$ 0,4815 com tributos). Conferir na fatura do cliente.'},
  {name:'Equatorial Maranhão',state:'MA',group:'B1 convencional',tariff:1.02,fioB:.23,source:'',start:'',end:'',confirmed:false,note:'Valor ilustrativo; conferir fatura.'},
  {name:'Energisa Tocantins',state:'TO',group:'B1 convencional',tariff:1.04,fioB:.24,source:'',start:'',end:'',confirmed:false,note:'Valor ilustrativo; conferir fatura.'},
  {name:'Neoenergia Coelba',state:'BA',group:'B1 convencional',tariff:1.05,fioB:.24,source:'',start:'',end:'',confirmed:false,note:'Valor ilustrativo; conferir fatura.'},
@@ -54,7 +54,7 @@ const SAMPLE_QUOTES:Quote[]=[
  {supplier:'Distribuidor B · exemplo',name:'Kit residencial 9,76 kWp',modules:16,moduleW:610,inverterKw:8,cost:12300,freight:450,date:'2026-10-29',note:'Exemplo de comparação. Módulos e inversor; estrutura e serviços orçados à parte.',example:true},
  {supplier:'Distribuidor C · exemplo',name:'Kit comercial 15,12 kWp',modules:24,moduleW:630,inverterKw:12,cost:18500,freight:700,date:'2026-10-29',note:'Exemplo de comparação. Módulos e inversor; estrutura e serviços orçados à parte.',example:true},
 ];
-const emptyTariff=():Tariff=>({name:'',state:'PA',group:'B1 convencional',tariff:1.1,fioB:.25,source:'',start:'',end:'',confirmed:false,note:''});
+const emptyTariff=():Tariff=>({name:'',state:'PA',group:'B1 convencional',tariff:1.32,fioB:.4815,source:'',start:'',end:'',confirmed:false,note:''});
 const emptyQuote=():Quote=>({supplier:'',name:'',modules:16,moduleW:610,inverterKw:8,cost:12000,freight:0,date:new Date().toISOString().slice(0,10),note:'Kit de módulos e inversor. Confirme se inclui estrutura, proteções e frete.',example:false});
 const uid=()=>{if(typeof crypto.randomUUID==='function')return crypto.randomUUID();const bytes=crypto.getRandomValues(new Uint8Array(16));bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;const h=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;};
 const clone=<T,>(x:T):T=>JSON.parse(JSON.stringify(x));

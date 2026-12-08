@@ -57,7 +57,7 @@ export function projectExpenses(p:SolarInput,period=-1,yearOffset=0){
  const charges:FiscalCharge[]=[
   {id:'energy',label:'Energia da rede sem compensação',gross:sum(b=>b.energy),component:'energy',formula:'kWh remanescentes × tarifa integral com tributos'},
   {id:'fioB',label:'Fio B da energia compensada',gross:sum(b=>b.grid),component:'fioB',formula:'kWh compensados × componente Fio B × percentual do ano'},
-  {id:'compensationTax',label:'Tributos/ajustes SCEE adicionais sobre compensação',gross:compensationGross,component:null,formula:p.compensationTax?`kWh compensados × R$ ${p.compensationTax.perKwh.toFixed(6)}/kWh; referência ${p.compensationTax.reference||'manual'}`:'Valor pendente; não presumido como zero'},
+  {id:'compensationTax',label:'Tributos/ajustes SCEE adicionais sobre compensação',gross:compensationGross,component:null,formula:p.compensationTax?`kWh compensados × R$ ${p.compensationTax.perKwh.toFixed(6)}/kWh; referência ${p.compensationTax.reference||'manual'}`:'Estimativa derivada da fatura real GD2 10/2026 (KB 21): (tarifa − 2×parcela Fio B) × parcela tributária; conferir na fatura do cliente'},
   {id:'minimum',label:'Complemento do custo de disponibilidade',gross:sum(b=>b.floorComplement),component:'minimum',formula:'Diferença para o piso de energia + Fio B; sem duplicar o mínimo'},
   ...recurring.map(c=>({id:c.id,label:c.label,gross:c.amount*multiplier,component:c.kind as TaxComponent,formula:'Valor fixo previsto; revisar conforme consumo e bandeira'})),
   {id:'lighting',label:'Iluminação pública · CIP / COSIP',gross:p.lighting*multiplier,component:null,formula:'Valor municipal informado, mantido na hipótese de projeção'},

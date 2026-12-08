@@ -58,7 +58,7 @@ export const DEFAULT_INPUT:SolarInput={
  reservePct:30,autoTarget:true,criticalMonth:false,billReference:'',consumerUnit:'',billTotal:0,billConsumption:0,billText:'',billFileName:'',billReviewed:false,billAnalysis:null,
  consumption:1000,target:1300,monthlyConsumption:Array(12).fill(1000),detailedConsumption:false,
  hsp:[4.3,4.1,4.2,4.3,4.6,4.8,5.1,5.4,5.4,5.3,5.0,4.6],pr:80,shade:0,moduleW:610,moduleArea:2.7,manualModules:0,inverterKw:8,phase:30,selfUse:35,
- tariffName:'Equatorial Pará',tariff:1.1,fioB:0.25,tariffConfirmed:false,tariffSource:'',tariffValidUntil:'',lighting:35,otherFixed:0,startYear:2026,regime:'transition',post2028:100,
+ tariffName:'Equatorial Pará',tariff:1.32,fioB:0.4815,tariffConfirmed:false,tariffSource:'Referência das contas reais Equatorial Pará 2025–2026 (KB 21): tarifa com tributos R$ 1,32/kWh; Fio B integral R$ 0,37935 sem tributos (R$ 0,4815 com tributos); tributos SCEE sobre a compensação derivados da fatura GD2 10/2026; CIP por faixa de consumo. Conferir na fatura do cliente.',tariffValidUntil:'',lighting:155,otherFixed:0,startYear:2026,regime:'transition',post2028:100,
  pricing:'components',moduleCost:390,inverterCost:4200,kitCost:12000,supplier:'',kitDescription:'',costsConfirmed:false,labor:110,structure:75,electrical:800,engineering:1000,freight:450,extras:[],
  margin:25,taxes:0,commission:0,discount:0,downPayment:0,months:84,interest:1.49,financeFees:0,inflation:4,degradation:0.5,maintenance:0.5,discountRate:8,replacementYear:12,replacementCost:4000,validity:15,
  notes:'Valores sujeitos à vistoria e à confirmação das condições de instalação.',scope:'Projeto e homologação; fornecimento de equipamentos; instalação; materiais elétricos previstos; configuração do monitoramento.',status:'Rascunho',hspConfirmed:false,
@@ -70,17 +70,49 @@ export function fioFactor(year:number,regime:string,post2028:number){
  if(year<=2028)return Math.min(0.9,(year-2022)*0.15);
  return post2028/100;
 }
+// CIP (iluminação pública) por faixa de consumo mensal, a partir das contas reais
+// Equatorial Pará 2025–2026 (KB 21): acima de 1.000 kWh a CIP observada foi
+// R$ 139–167; a faixa até 500 kWh mantém a premissa anterior da plataforma
+// (R$ 35, sem evidência na amostra, que só tem contas acima de 1.000 kWh).
+// A CIP é municipal: o valor da fatura do cliente sempre prevalece.
+export function cipForConsumption(monthlyKwh:number){
+ if(monthlyKwh<=500)return 35;
+ if(monthlyKwh<=1500)return 155;
+ return 160;
+}
+// Tributos sobre o benefício SCEE (GD2): o benefício da compensação é
+// creditado sem tributos e os tributos incidem sobre ele — na fatura real
+// GD2 de 10/2026 (KB 21, Cliente B, bifásico): Benefício Bruto R$ 649,80,
+// Líquido R$ 511,96; a diferença de R$ 137,84 é exatamente ICMS+PIS/COFINS do
+// bruto (0,1379/kWh compensado). A base do benefício por kWh é o preço de
+// compensação menos a parcela Fio B, ou seja tarifa − 2×parcela (valores com
+// tributos); a parcela tributária é 1 − 1/1,26921 (gross-up da fatura de
+// referência: ICMS 19% + PIS 0,4231% + COFINS 1,9495%). Sem encargo
+// informado no projeto, usa-se esta derivação como hipótese a conferir na
+// fatura do cliente; no regime legacy (GD1) a fatura real não mostra o
+// encargo (compensação líquida zero), então vale zero.
+export function compensationTaxPerKwh(p:SolarInput,year:number){
+ if(p.compensationTax)return Math.max(0,p.compensationTax.perKwh);
+ if(p.regime==='legacy')return 0;
+ const factor=fioFactor(year,p.regime,p.post2028);
+ return Math.max(0,p.tariff-2*p.fioB*factor)*0.21207;
+}
 export function monthlyBill(consumption:number,generation:number,p:SolarInput,year:number,escalation=1,openingCredits=0){
  const direct=Math.min(consumption,generation*p.selfUse/100),imported=Math.max(0,consumption-direct),injected=Math.max(0,generation-direct);
  const adjustment=p.billingAdjustment?.factor??1,billableImported=imported*adjustment;
- const transportRate=p.fioB*fioFactor(year,p.regime,p.post2028)+Math.max(0,p.compensationTax?.perKwh??0);
- // Preserve credits that would only replace the availability floor, with no reduction in the bill.
- const limit=p.tariff>transportRate?Math.max(0,(billableImported*p.tariff-p.phase*p.tariff)/(p.tariff-transportRate)):billableImported;
- const credit=Math.min(injected+Math.max(0,openingCredits),billableImported,limit),uncovered=Math.max(0,billableImported-credit);
+ // A distribuidora compensa até o consumo retirado. O custo de
+ // disponibilidade (mínimo da ligação × tarifa) é piso da energia quando há
+ // consumo líquido positivo abaixo do mínimo; quando a compensação SCEE
+ // cobre todo o consumo retirado no GD2, a fatura real de 10/2026 (KB 21)
+ // não lança item de disponibilidade — cobram-se a parcela Fio B e os
+ // tributos do benefício sobre os kWh compensados. No GD1 (legacy) o piso
+ // clássico permanece.
+ const credit=Math.min(injected+Math.max(0,openingCredits),billableImported),uncovered=Math.max(0,billableImported-credit);
  const energy=uncovered*p.tariff*escalation,grid=credit*p.fioB*escalation*fioFactor(year,p.regime,p.post2028),floor=p.phase*p.tariff*escalation;
- const compensationTax=credit*Math.max(0,p.compensationTax?.perKwh??0)*escalation;
- const fixed=p.lighting+p.otherFixed,after=Math.max(floor,energy+grid+compensationTax)+fixed,before=Math.max(floor,consumption*adjustment*p.tariff*escalation)+fixed;
- return {before,after,savings:before-after,direct,imported,billableImported,meterAdjustmentKwh:imported-billableImported,injected,credit,uncovered,surplus:Math.max(0,injected-credit),grid,compensationTax,energy,floor,floorComplement:Math.max(0,floor-energy-grid-compensationTax),fixed,
+ const compensationTax=credit*compensationTaxPerKwh(p,year)*escalation;
+ const energyTerm=p.regime!=='legacy'&&credit>0&&uncovered<=0?0:Math.max(floor,energy);
+ const fixed=p.lighting+p.otherFixed,after=energyTerm+grid+compensationTax+fixed,before=Math.max(floor,consumption*adjustment*p.tariff*escalation)+fixed;
+ return {before,after,savings:before-after,direct,imported,billableImported,meterAdjustmentKwh:imported-billableImported,injected,credit,uncovered,surplus:Math.max(0,injected-credit),grid,compensationTax,energy,floor,floorComplement:energyTerm-energy,fixed,
   openingCredits,closingCredits:Math.max(0,openingCredits+injected-credit),creditsUsed:Math.min(openingCredits,credit)};
 }
 export function simulateEnergyYears(consumption:number[],generation:number[],p:SolarInput,years=25){
@@ -144,7 +176,7 @@ export function calculate(p:SolarInput){
  if(reference)warnings.push('Cenário de referência contratual: geração informada, não medida, distribuída pelo perfil solar do cenário. Investimento do contrato, sem inferir custo interno ou quitação.');
  if(!p.tariffConfirmed)warnings.push('Confira a tarifa efetiva e o Fio B na fatura ou tabela oficial.');
  if(p.billFileName&&!p.tariffConfirmed&&p.fioB===0&&p.regime!=='legacy')warnings.push('Fio B ainda não informado: o custo com solar é parcial, a economia é um limite superior e o retorno precisa ser recalculado após conferir essa componente.');
- if(p.billFileName&&bills.some(b=>b.credit>0)&&!p.compensationTax)warnings.push('Tributos/ajustes adicionais sobre a compensação SCEE ainda não informados. O custo com solar é parcial; uma alíquota de zero exige confirmação expressa.');
+ if(p.billFileName&&bills.some(b=>b.credit>0)&&!p.compensationTax)warnings.push('Tributos SCEE sobre a compensação estimados pela referência da fatura real GD2 10/2026 (KB 21); confira o encargo na fatura do cliente. Uma alíquota de zero exige confirmação expressa.');
  if(!p.costsConfirmed)warnings.push('Equipamentos e serviços usam custos de referência; confirme as cotações.');
  if(!p.hspConfirmed)warnings.push('O perfil solar é ilustrativo. Valide a irradiação do local e as perdas na vistoria.');
  if(p.tariffValidUntil&&p.tariffValidUntil<new Date().toISOString().slice(0,10))warnings.push('A vigência cadastrada da tarifa terminou. Atualize os valores.');
