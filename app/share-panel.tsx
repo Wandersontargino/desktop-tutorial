@@ -1,6 +1,6 @@
 'use client';
 import {useState} from 'react';
-import {Link2,Copy,RefreshCw,Ban,CheckCircle2,Eye,Clock} from 'lucide-react';
+import {Link2,Copy,RefreshCw,Ban,CheckCircle2,Eye,Clock,Download} from 'lucide-react';
 import type {ShareInfo} from '@/lib/proposal-share-server';
 const fmtDate=(iso:string|null)=>iso?new Date(iso).toLocaleString('pt-BR',{timeZone:'America/Fortaleza',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
 // Painel do link público da proposta selecionada. O token só aparece ao criar/regenerar.
@@ -27,8 +27,9 @@ export default function SharePanel({saved,share,busy,onAction,notify,blockedReas
     {share&&<button className="btn secondary" disabled={busy} onClick={()=>void run('regenerate')}><RefreshCw size={16}/>Regenerar link</button>}
     {share?.enabled&&<button className="btn secondary" disabled={busy} onClick={()=>void run('revoke')}><Ban size={16}/>Revogar</button>}
     {share&&!share.enabled&&<button className="btn secondary" disabled={busy} onClick={()=>void run('enable')}><CheckCircle2 size={16}/>Reativar</button>}
+    {share&&<a className="btn secondary" href={`/api/proposal-pdf?proposalId=${encodeURIComponent(share.proposalId)}${url?`&publicUrl=${encodeURIComponent(url)}`:''}`} download><Download size={16}/>Baixar PDF</a>}
    </div>
-   <p className="hint">Regenerar invalida o link anterior e reinicia os contadores de abertura. Revogar mostra uma página neutra, sem dados da proposta. Aberturas repetidas em menos de 1 minuto contam uma vez.</p>
+   <p className="hint">Regenerar invalida o link anterior e reinicia os contadores de abertura. Revogar mostra uma página neutra, sem dados da proposta. Aberturas repetidas em menos de 1 minuto contam uma vez. O PDF é gerado na hora com os números atuais da proposta (os mesmos da página pública) e não substitui o link rastreável; baixe de novo após editar a proposta. O link público só é impresso no PDF quando ele acabou de ser gerado/regenerado nesta tela.</p>
   </>}
  </section>;
 }
