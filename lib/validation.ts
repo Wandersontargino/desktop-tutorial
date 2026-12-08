@@ -45,7 +45,7 @@ export const inputSchema=z.object({
  extras:z.array(z.object({id:text(100),name:text(),quantity:n(0,1e6),unit:n()})).max(100),margin:n(0,90),taxes:n(0,50),commission:n(0,50),commissionBasis:z.enum(['sale','profit']).optional(),minimumProfit:n().optional(),minimumNetMargin:n(0,90).optional(),discount:n(0,90),downPayment:n(),months:n(1,MAX_FINANCING_MONTHS).int(),interest:n(0,20),financeFees:n(),
  inflation:n(0,30),degradation:n(0,10),maintenance:n(0,20),discountRate:n(0,50),replacementYear:n(0,25).int(),replacementCost:n(),validity:n(1,365).int(),notes:text(6000),scope:text(6000),status:z.enum(['Rascunho','Enviada','Negociação','Aprovada','Perdida','Arquivada']),hspConfirmed:z.boolean(),
  crmStage:z.enum(['novo','contato','proposta_enviada','negociacao','ganho','perdido']).optional(),
- leadIntake:z.object({source:z.enum(['simulador','quiz','direct','manual']),externalId:text(100),billValue:n(0,1e6),receivedAt:text(40),estimatedConsumption:z.boolean(),pendingFields:z.array(text(60)).max(20),consumptionKwh:n(0,1e6).optional(),averageConsumptionKwh:n(0,1e6).optional(),billReference:text(100).optional(),municipality:text(300).optional(),cipClass:z.enum(['residencial','comercial','industrial','at','rural']).optional(),cipStatus:text(60).optional(),cipDeclaredDefault:z.boolean().optional()}).nullable().optional(),
+ leadIntake:z.object({source:z.enum(['simulador','quiz','direct','whatsapp','manual']),externalId:text(100),billValue:n(0,1e6),receivedAt:text(40),estimatedConsumption:z.boolean(),pendingFields:z.array(text(60)).max(20),consumptionKwh:n(0,1e6).optional(),averageConsumptionKwh:n(0,1e6).optional(),billReference:text(100).optional(),municipality:text(300).optional(),cipClass:z.enum(['residencial','comercial','industrial','at','rural']).optional(),cipStatus:text(60).optional(),cipDeclaredDefault:z.boolean().optional()}).nullable().optional(),
 }).superRefine((p,c)=>{
  if(p.selfUseBasis?.confirmed&&(!p.selfUseBasis.source.trim()||Math.abs(p.selfUseBasis.percent-p.selfUse)>.000001))c.addIssue({code:'custom',message:'Confira a fonte e o percentual de uso direto do cenário.',path:['selfUseBasis']});
  if(p.billingAdjustment?.confirmed&&!p.billingAdjustment.source.trim())c.addIssue({code:'custom',message:'Informe a fonte do ajuste entre medição e faturamento.',path:['billingAdjustment']});
@@ -76,7 +76,7 @@ export const leadIntakeSchema=z.object({
  name:z.string().trim().min(1,'Informe o nome do lead.').max(300),
  city:z.string().trim().min(1,'Informe a cidade do lead.').max(300),
  billValue:z.number().finite().positive('Informe o valor da conta maior que zero.').max(1e6),
- source:z.enum(['simulador','quiz','direct','manual']).default('manual'),
+ source:z.enum(['simulador','quiz','direct','whatsapp','manual']).default('manual'),
  contact:z.string().trim().max(300).optional().default(''),
  phone:z.string().trim().max(40).refine(v=>!v||(v.replace(/\D/g,'').length>=8&&v.replace(/\D/g,'').length<=15),'Informe um telefone válido com DDD.').optional().default(''),
  email:z.union([z.literal(''),z.string().trim().email('Informe um e-mail válido.')]).optional().default(''),

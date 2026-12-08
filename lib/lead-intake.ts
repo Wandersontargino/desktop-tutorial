@@ -5,7 +5,7 @@ import type {ClientProfile} from './client-project.ts';
 
 export type LeadInput={name:string;city:string;billValue:number;source:LeadSource;contact:string;phone:string;email:string;externalId:string;consumptionKwh?:number;averageConsumptionKwh?:number;tariff?:number;lighting?:number;billReference?:string;phase?:30|50|100;distributor?:string;classification?:string;municipality?:string;cipClass?:CipClass;history?:BillHistory[]};
 
-const SOURCE_ALIASES:Record<string,LeadSource>={simulador:'simulador',simulator:'simulador',quiz:'quiz',direct:'direct',dm:'direct',instagram:'direct',manual:'manual'};
+const SOURCE_ALIASES:Record<string,LeadSource>={simulador:'simulador',simulator:'simulador',quiz:'quiz',direct:'direct',dm:'direct',instagram:'direct',whatsapp:'whatsapp',whats:'whatsapp',manual:'manual'};
 const MONTH_ABBR:Record<string,string>={jan:'01',fev:'02',mar:'03',abr:'04',mai:'05',jun:'06',jul:'07',ago:'08',set:'09',out:'10',nov:'11',dez:'12'};
 // Aceita "2026-11", "11/2026" e "NOV/26" (grafia do gráfico de histórico da fatura).
 function normalizePeriod(raw:unknown):string{

@@ -12,7 +12,7 @@ export type Extra={id:string;name:string;quantity:number;unit:number};
 export type Load={id:string;name:string;quantity:number;watts:number;hours:number;days:number;duty:number};
 export const loadConsumption=(loads:Load[])=>loads.reduce((s,l)=>s+l.quantity*l.watts/1000*l.hours*l.days*l.duty/100,0);
 export type CrmStage='novo'|'contato'|'proposta_enviada'|'negociacao'|'ganho'|'perdido';
-export type LeadSource='simulador'|'quiz'|'direct'|'manual';
+export type LeadSource='simulador'|'quiz'|'direct'|'whatsapp'|'manual';
 export type LeadIntakeInfo={source:LeadSource;externalId:string;billValue:number;receivedAt:string;estimatedConsumption:boolean;pendingFields:string[];consumptionKwh?:number;averageConsumptionKwh?:number;billReference?:string;municipality?:string;cipClass?:CipClass;cipStatus?:string;cipDeclaredDefault?:boolean};
 export type SolarInput={
  inverterReadings?:{reference:string;start:string;end:string;generationKwh:number;source:string;confirmed:boolean}[];
