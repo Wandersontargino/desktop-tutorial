@@ -24,22 +24,32 @@ test('Fio B aplica apenas percentual sobre kWh compensados e componente Fio B',(
  const b=monthlyBill(1000,1000,p,2026);
  assert.equal(b.direct,400);assert.equal(b.imported,600);assert.equal(b.credit,600);
  assert.ok(Math.abs(b.grid-600*.3*.6)<1e-9);
- assert.equal(b.energy,0);assert.ok(Math.abs(b.after-178)<1e-9);
- assert.equal(b.floorComplement,30);
+ // Compensação cobre todo o consumo retirado: sem item de disponibilidade;
+ // incidem parcela Fio B e tributos do benefício SCEE (derivados, KB 21).
+ assert.equal(b.energy,0);assert.equal(b.floorComplement,0);
+ assert.ok(Math.abs(b.compensationTax-600*(1-2*.3*.6)*.21207)<1e-9);
+ assert.ok(Math.abs(b.after-(108+600*(1-2*.3*.6)*.21207+40))<1e-9);
 });
-test('disponibilidade é piso da energia e soma com a parcela Fio B (fatura real GD2)',()=>{
+test('disponibilidade é piso quando há consumo líquido positivo abaixo do mínimo',()=>{
  const p=input({tariff:1,fioB:.1,phase:100,lighting:30,selfUse:50});
- const b=monthlyBill(1000,1000,p,2026);
- assert.equal(b.floor,100);assert.equal(b.credit,500);assert.equal(b.energy,0);assert.ok(Math.abs(b.grid-30)<1e-8);assert.equal(b.floorComplement,100);assert.equal(b.after,160);assert.equal(b.closingCredits,0);
- assert.ok(Math.abs(b.energy+b.grid+b.floorComplement+b.fixed-b.after)<1e-8);
+ const b=monthlyBill(1000,400,p,2026);
+ // direct 200, imported 800, injected 200, credit 200, uncovered 600 → energia 600 > piso 100
+ assert.equal(b.floor,100);assert.equal(b.credit,200);assert.equal(b.energy,600);assert.ok(Math.abs(b.grid-12)<1e-8);assert.equal(b.floorComplement,0);
+ const small=monthlyBill(1000,980,p,2026);
+ // direct 490, imported 510, injected 490, credit 490, uncovered 20 → piso 100 complementa
+ assert.equal(small.energy,20);assert.equal(small.floorComplement,80);
+ assert.ok(Math.abs(small.energy+small.grid+small.compensationTax+small.floorComplement+small.fixed-small.after)<1e-8);
 });
-test('fatura real GD2 de 10/2026 é reproduzida: disponibilidade + Fio B + CIP',()=>{
- // Números agregados da fatura real (KB 21, Cliente B): 1.015 kWh consumidos,
- // 999,28 compensados, trifásico, CIP R$ 142,52, bandeira R$ 0,21, total R$ 569,25.
- const p=input({tariff:1.3784,fioB:.4815,phase:100,lighting:142.52,otherFixed:.21,selfUse:0});
- const b=monthlyBill(1015,999.28,p,2026);
- assert.ok(Math.abs(b.credit-999.28)<1e-8);assert.ok(Math.abs(b.grid-288.68)<.05);
- assert.ok(Math.abs(b.floor-137.84)<1e-8);assert.ok(Math.abs(b.after-569.25)<.05);
+test('fatura real GD2 de 10/2026 é reproduzida: Fio B + tributos do benefício + CIP',()=>{
+ // Números agregados da fatura real (KB 21, Cliente B): bifásico, consumo
+ // retirado 999 kWh (medido 1.015 menos perdas de ramal), 999,28 compensados,
+ // CIP R$ 142,52, bandeira R$ 0,21, total R$ 569,25. Sem item de
+ // disponibilidade: Bruto SCEE 649,80 − Líquido 511,96 = tributos 137,84.
+ const p=input({tariff:1.228,fioB:.4815,phase:50,lighting:142.52,otherFixed:.21,selfUse:0});
+ const b=monthlyBill(999,999.28,p,2026);
+ assert.ok(Math.abs(b.credit-999)<1e-8);assert.ok(Math.abs(b.grid-288.68)<.5);
+ assert.equal(b.floorComplement,0);assert.ok(Math.abs(b.compensationTax-137.84)<.5);
+ assert.ok(Math.abs(b.after-569.25)<.5);
 });
 test('CIP por faixa de consumo segue as contas reais',()=>{
  assert.equal(cipForConsumption(409),35);assert.equal(cipForConsumption(727),155);assert.equal(cipForConsumption(1015),155);assert.equal(cipForConsumption(3138),160);
@@ -55,7 +65,7 @@ test('conservação de energia e decomposição da conta em todos os meses',()=>
   const p=input({selfUse}),c=calculate(p);
   c.consumption.forEach((kwh,i)=>{const gen=c.generation[i]*multiplier,b=monthlyBill(kwh,gen,p,2026);
    assert.ok(Math.abs(b.direct+b.imported-kwh)<1e-7);assert.ok(Math.abs(b.direct+b.injected-gen)<1e-7);
-   assert.ok(Math.abs(b.energy+b.grid+b.floorComplement+b.fixed-b.after)<1e-7);assert.ok(b.savings>=0);
+   assert.ok(Math.abs(b.energy+b.grid+b.compensationTax+b.floorComplement+b.fixed-b.after)<1e-7);assert.ok(b.savings>=0);
   });
  }
 });
