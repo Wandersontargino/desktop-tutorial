@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {leadIntakeSchema,inputSchema} from '../lib/validation.ts';
-import {normalizeLeadPayload,draftProposalFromLead} from '../lib/lead-intake.ts';
+import {normalizeLeadPayload,draftProposalFromLead,profileFromLead,validBillHistory} from '../lib/lead-intake.ts';
 import {createLead} from '../lib/lead-intake-server.ts';
 import {stageFromStatus,statusForStage,reconcileCrm,followupTasks,funnelCounts} from '../lib/crm.ts';
 import {ensureFollowups,moveStage,listTasks,createTask,setTaskCompleted} from '../lib/crm-server.ts';
 import {createShare,setShareEnabled,resolveShare,getShare} from '../lib/proposal-share-server.ts';
-import {publicProposalData} from '../lib/proposal-share.ts';
+import {publicProposalData,shareBlockReason,shareWarning} from '../lib/proposal-share.ts';
 import {DEFAULT_INPUT,calculate} from '../lib/solar.ts';
 
 function database(){
@@ -147,4 +147,72 @@ test('link público registra aberturas, revoga, regenera e expira sem vazar dado
  await assert.rejects(createShare(db,'owner-a','p1',null),/perdida/);
  db.sql.prepare("UPDATE solar_records SET payload=? WHERE id='p1'").run(JSON.stringify({...input,leadIntake:{source:'quiz',externalId:'q1',billValue:450,receivedAt:'2026-12-06T00:00:00.000Z',estimatedConsumption:true,pendingFields:[]}}));
  await assert.rejects(createShare(db,'owner-a','p1',null),/não conferido/);
+});
+
+const billHistory=(last=409)=>{const months=[380,392,401,388,415,430,445,438,420,405,398,last];return months.map((kwh,i)=>{const serial=2025*12+11+i;return {period:`${Math.floor(serial/12)}-${String(serial%12+1).padStart(2,'0')}`,kwh};});};
+const billLead=(over={})=>lead({billValue:484.9,source:'direct',externalId:'dm-foto-1',consumptionKwh:409,tariff:1.1,lighting:35,billReference:'11/2026',phase:30,distributor:'Equatorial Pará',classification:'Residencial',history:billHistory(),...over});
+
+test('lead com dados da conta usa o consumo real e reduz as pendências',()=>{
+ const draft=draftProposalFromLead(billLead(),'2026-12-08T12:00:00.000Z');
+ assert.equal(draft.billConsumption,409);assert.equal(draft.billTotal,484.9);assert.equal(draft.billReference,'11/2026');
+ assert.equal(draft.leadIntake.estimatedConsumption,false);assert.equal(draft.leadIntake.consumptionKwh,409);
+ assert.deepEqual(draft.leadIntake.pendingFields,['custos','irradiação (HSP)']);
+ assert.equal(draft.tariff,1.1);assert.equal(draft.tariffConfirmed,false);assert.match(draft.tariffSource,/confirmada por ele/);
+ assert.equal(draft.lighting,35);assert.equal(draft.phase,30);assert.equal(draft.tariffName,'Equatorial Pará');
+ assert.equal(draft.document,'');assert.equal(draft.address,'');assert.equal(draft.consumerUnit,'');
+ assert.equal(inputSchema.safeParse(draft).success,true);
+ const estimated=draftProposalFromLead(lead({billValue:484.9}),'2026-12-08T12:00:00.000Z');
+ assert.equal(estimated.consumption,441);
+ assert.ok(calculate(draft).avgConsumption<calculate(estimated).avgConsumption);
+});
+
+test('histórico de 12 meses vira consumo detalhado por mês do calendário',()=>{
+ const draft=draftProposalFromLead(billLead(),'2026-12-08T12:00:00.000Z');
+ assert.equal(draft.detailedConsumption,true);
+ assert.equal(draft.monthlyConsumption[10],409);
+ assert.equal(draft.monthlyConsumption[5],445);
+ assert.equal(draft.monthlyConsumption[6],438);
+ assert.equal(draft.leadIntake.averageConsumptionKwh,410.1);
+ assert.equal(draft.consumption,410.1);
+ assert.equal(validBillHistory(billHistory().slice(1)).length,0);
+ const partial=draftProposalFromLead(billLead({history:billHistory().slice(1)}),'2026-12-08T12:00:00.000Z');
+ assert.equal(partial.detailedConsumption,false);assert.equal(partial.consumption,409);
+ const averageOnly=draftProposalFromLead(billLead({history:undefined,averageConsumptionKwh:400}),'2026-12-08T12:00:00.000Z');
+ assert.equal(averageOnly.consumption,400);assert.equal(averageOnly.billConsumption,409);
+});
+
+test('aliases da conta são normalizados e documento/endereço não atravessam a fronteira',()=>{
+ const normalized=normalizeLeadPayload({nome:'Ana',cidade:'Belém • PA',valorConta:'484,90',origem:'instagram',consumo:'409',tarifa:'1,10',cip:'35,00',referencia:'11/2026',fase:'monofasico',concessionaria:'Equatorial Pará',historico:[{periodo:'NOV/26',consumo:'409'}],cpf:'123.456.789-00',endereco:'Rua Fictícia, 123',unidadeConsumidora:'999'});
+ assert.equal('cpf' in normalized,false);assert.equal('endereco' in normalized,false);assert.equal('unidadeConsumidora' in normalized,false);
+ const parsed=leadIntakeSchema.safeParse(normalized);
+ assert.equal(parsed.success,true);
+ assert.equal(parsed.data.billValue,484.9);assert.equal(parsed.data.consumptionKwh,409);assert.equal(parsed.data.tariff,1.1);
+ assert.equal(parsed.data.phase,30);assert.deepEqual(parsed.data.history,[{period:'2026-11',kwh:409}]);
+ assert.equal(leadIntakeSchema.safeParse({...normalized,document:'123'}).success,false);
+ assert.equal(leadIntakeSchema.safeParse({...normalized,consumptionKwh:0}).success,false);
+ assert.equal(leadIntakeSchema.safeParse({...normalized,phase:40}).success,false);
+ assert.equal(leadIntakeSchema.safeParse({...normalized,history:[{period:'2026-11',kwh:409},{period:'2026-11',kwh:400}]}).success,false);
+ assert.equal(leadIntakeSchema.safeParse({...normalized,history:[{period:'11/2026',kwh:409}]}).success,false);
+});
+
+test('perfil do lead com conta preenche consumo, média e pico sem dados sensíveis',()=>{
+ const profile=profileFromLead(billLead());
+ assert.equal(profile.lastConsumption,409);assert.equal(profile.averageConsumption,410.1);assert.equal(profile.peakConsumption,445);
+ assert.equal(profile.lastBillReference,'11/2026');assert.equal(profile.distributor,'Equatorial Pará');
+ assert.equal(profile.document,'');assert.equal(profile.address,'');assert.deepEqual(profile.consumerUnits,[]);
+});
+
+test('lead com consumo real sai do bloqueio de estimativa, mas mantém o aviso de premissas',async()=>{
+ const draft=draftProposalFromLead(billLead(),'2026-12-08T12:00:00.000Z');
+ assert.equal(shareBlockReason(draft),null);
+ assert.match(shareWarning(draft),/não confirmadas/);
+ const db=database();
+ const created=await createLead(db,'owner-a',billLead());
+ assert.equal(created.replayed,false);
+ const proposal=JSON.parse(db.sql.prepare("SELECT payload FROM solar_records WHERE kind='proposal'").get().payload);
+ assert.equal(proposal.leadIntake.estimatedConsumption,false);assert.equal(proposal.billConsumption,409);
+ const client=JSON.parse(db.sql.prepare("SELECT payload FROM solar_records WHERE kind='client'").get().payload);
+ assert.equal(client.lastConsumption,409);assert.equal(client.averageConsumption,410.1);
+ const intake=JSON.parse(db.sql.prepare('SELECT payload FROM lead_intakes').get().payload);
+ assert.equal(intake.consumptionKwh,409);
 });

@@ -49,7 +49,7 @@ export async function createLead(db:ImportDB,owner:string,lead:LeadInput,now=new
  const proposal={...draftProposalFromLead(lead,receivedAt),clientId};
  calculate(proposal);
  // O registro de entrada guarda só o mínimo para auditoria, sem contato bruto duplicado.
- const intakePayload=JSON.stringify({source:lead.source,externalId:lead.externalId,billValue:lead.billValue,city:lead.city});
+ const intakePayload=JSON.stringify({source:lead.source,externalId:lead.externalId,billValue:lead.billValue,city:lead.city,...(lead.consumptionKwh?{consumptionKwh:lead.consumptionKwh}:{})});
  const statements=[
   db.prepare('INSERT INTO solar_records (id,owner_id,kind,payload,revision,created_at,updated_at) VALUES (?,?,?,?,1,?,?) ON CONFLICT(id) DO NOTHING').bind(clientId,owner,'client',JSON.stringify(profileFromLead(lead)),receivedAt,receivedAt),
   db.prepare("INSERT INTO solar_records (id,owner_id,kind,payload,revision,created_at,updated_at) SELECT ?,?,'proposal',?,1,?,? WHERE EXISTS(SELECT 1 FROM solar_records WHERE id=? AND owner_id=? AND kind='client')").bind(proposalId,owner,JSON.stringify(proposal),receivedAt,receivedAt,clientId,owner),

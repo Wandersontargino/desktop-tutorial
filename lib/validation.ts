@@ -44,7 +44,7 @@ export const inputSchema=z.object({
  extras:z.array(z.object({id:text(100),name:text(),quantity:n(0,1e6),unit:n()})).max(100),margin:n(0,90),taxes:n(0,50),commission:n(0,50),commissionBasis:z.enum(['sale','profit']).optional(),minimumProfit:n().optional(),minimumNetMargin:n(0,90).optional(),discount:n(0,90),downPayment:n(),months:n(1,MAX_FINANCING_MONTHS).int(),interest:n(0,20),financeFees:n(),
  inflation:n(0,30),degradation:n(0,10),maintenance:n(0,20),discountRate:n(0,50),replacementYear:n(0,25).int(),replacementCost:n(),validity:n(1,365).int(),notes:text(6000),scope:text(6000),status:z.enum(['Rascunho','Enviada','Negociação','Aprovada','Perdida','Arquivada']),hspConfirmed:z.boolean(),
  crmStage:z.enum(['novo','contato','proposta_enviada','negociacao','ganho','perdido']).optional(),
- leadIntake:z.object({source:z.enum(['simulador','quiz','direct','manual']),externalId:text(100),billValue:n(0,1e6),receivedAt:text(40),estimatedConsumption:z.boolean(),pendingFields:z.array(text(60)).max(20)}).nullable().optional(),
+ leadIntake:z.object({source:z.enum(['simulador','quiz','direct','manual']),externalId:text(100),billValue:n(0,1e6),receivedAt:text(40),estimatedConsumption:z.boolean(),pendingFields:z.array(text(60)).max(20),consumptionKwh:n(0,1e6).optional(),averageConsumptionKwh:n(0,1e6).optional(),billReference:text(100).optional()}).nullable().optional(),
 }).superRefine((p,c)=>{
  if(p.selfUseBasis?.confirmed&&(!p.selfUseBasis.source.trim()||Math.abs(p.selfUseBasis.percent-p.selfUse)>.000001))c.addIssue({code:'custom',message:'Confira a fonte e o percentual de uso direto do cenário.',path:['selfUseBasis']});
  if(p.billingAdjustment?.confirmed&&!p.billingAdjustment.source.trim())c.addIssue({code:'custom',message:'Informe a fonte do ajuste entre medição e faturamento.',path:['billingAdjustment']});
@@ -80,7 +80,21 @@ export const leadIntakeSchema=z.object({
  phone:z.string().trim().max(40).refine(v=>!v||(v.replace(/\D/g,'').length>=8&&v.replace(/\D/g,'').length<=15),'Informe um telefone válido com DDD.').optional().default(''),
  email:z.union([z.literal(''),z.string().trim().email('Informe um e-mail válido.')]).optional().default(''),
  externalId:z.string().trim().max(100).optional().default(''),
-}).strict();
+ // Dados lidos da conta de luz enviada pelo cliente (foto/PDF) e confirmados por ele
+ // no atendimento. Documento, endereço e unidade consumidora nunca entram neste
+ // contrato: o esquema é estrito e rejeita qualquer campo fora desta lista.
+ consumptionKwh:z.number().finite().positive('Informe o consumo da conta maior que zero.').max(1e6).optional(),
+ averageConsumptionKwh:z.number().finite().positive('Informe a média de consumo maior que zero.').max(1e6).optional(),
+ tariff:z.number().finite().min(0.01,'Informe a tarifa efetiva da conta.').max(10).optional(),
+ lighting:z.number().finite().min(0).max(1e6).optional(),
+ billReference:z.string().trim().max(100).optional(),
+ phase:z.union([z.literal(30),z.literal(50),z.literal(100)]).optional(),
+ distributor:z.string().trim().max(300).optional(),
+ classification:z.string().trim().max(300).optional(),
+ history:z.array(z.object({period:z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/,'Informe o período do histórico como AAAA-MM.'),kwh:z.number().finite().min(0).max(1e6)}).strict()).max(12).optional(),
+}).strict().superRefine((lead,c)=>{
+ if(lead.history&&new Set(lead.history.map(h=>h.period)).size!==lead.history.length)c.addIssue({code:'custom',message:'O histórico da conta não pode repetir o mesmo mês.',path:['history']});
+});
 export const crmStageSchema=z.object({proposalId:z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),stage:z.enum(['novo','contato','proposta_enviada','negociacao','ganho','perdido']),revision:n(0,1e9).int()});
 export const crmTaskCreateSchema=z.object({proposalId:z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),title:z.string().trim().min(1,'Informe o título da tarefa.').max(300),dueAt:z.string().datetime({offset:true})});
 export const crmTaskUpdateSchema=z.object({id:z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),completed:z.boolean()});
