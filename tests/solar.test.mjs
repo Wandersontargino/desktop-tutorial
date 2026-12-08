@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_INPUT,calculate,monthlyBill,fioFactor,loadConsumption,reserveScenario} from '../lib/solar.ts';
+import {DEFAULT_INPUT,calculate,monthlyBill,fioFactor,loadConsumption,reserveScenario,cipForConsumption} from '../lib/solar.ts';
 import {inputSchema} from '../lib/validation.ts';
 import {parseBill,brNumber} from '../lib/bill.ts';
 const input=(changes={})=>({...structuredClone(DEFAULT_INPUT),...changes});
@@ -24,13 +24,26 @@ test('Fio B aplica apenas percentual sobre kWh compensados e componente Fio B',(
  const b=monthlyBill(1000,1000,p,2026);
  assert.equal(b.direct,400);assert.equal(b.imported,600);assert.equal(b.credit,600);
  assert.ok(Math.abs(b.grid-600*.3*.6)<1e-9);
- assert.equal(b.energy,0);assert.ok(Math.abs(b.after-148)<1e-9);
- assert.equal(b.floorComplement,0);
+ assert.equal(b.energy,0);assert.ok(Math.abs(b.after-178)<1e-9);
+ assert.equal(b.floorComplement,30);
 });
-test('custo de disponibilidade é piso e não cobrança em duplicidade',()=>{
+test('disponibilidade é piso da energia e soma com a parcela Fio B (fatura real GD2)',()=>{
  const p=input({tariff:1,fioB:.1,phase:100,lighting:30,selfUse:50});
  const b=monthlyBill(1000,1000,p,2026);
- assert.equal(b.floor,100);assert.ok(Math.abs(b.energy+b.grid-100)<1e-8);assert.ok(Math.abs(b.floorComplement)<1e-8);assert.equal(b.after,130);assert.ok(b.closingCredits>0);
+ assert.equal(b.floor,100);assert.equal(b.credit,500);assert.equal(b.energy,0);assert.ok(Math.abs(b.grid-30)<1e-8);assert.equal(b.floorComplement,100);assert.equal(b.after,160);assert.equal(b.closingCredits,0);
+ assert.ok(Math.abs(b.energy+b.grid+b.floorComplement+b.fixed-b.after)<1e-8);
+});
+test('fatura real GD2 de 10/2026 é reproduzida: disponibilidade + Fio B + CIP',()=>{
+ // Números agregados da fatura real (KB 21, Cliente B): 1.015 kWh consumidos,
+ // 999,28 compensados, trifásico, CIP R$ 142,52, bandeira R$ 0,21, total R$ 569,25.
+ const p=input({tariff:1.3784,fioB:.4815,phase:100,lighting:142.52,otherFixed:.21,selfUse:0});
+ const b=monthlyBill(1015,999.28,p,2026);
+ assert.ok(Math.abs(b.credit-999.28)<1e-8);assert.ok(Math.abs(b.grid-288.68)<.05);
+ assert.ok(Math.abs(b.floor-137.84)<1e-8);assert.ok(Math.abs(b.after-569.25)<.05);
+});
+test('CIP por faixa de consumo segue as contas reais',()=>{
+ assert.equal(cipForConsumption(409),35);assert.equal(cipForConsumption(727),155);assert.equal(cipForConsumption(1015),155);assert.equal(cipForConsumption(3138),160);
+ assert.equal(DEFAULT_INPUT.tariff,1.32);assert.equal(DEFAULT_INPUT.fioB,.4815);
 });
 test('excedentes não viram receita nem geram economia acima da conta evitável',()=>{
  const p=input({tariff:1,fioB:.2,phase:30,lighting:35,selfUse:30}),b=monthlyBill(1000,20000,p,2026);

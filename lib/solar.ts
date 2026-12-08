@@ -58,7 +58,7 @@ export const DEFAULT_INPUT:SolarInput={
  reservePct:30,autoTarget:true,criticalMonth:false,billReference:'',consumerUnit:'',billTotal:0,billConsumption:0,billText:'',billFileName:'',billReviewed:false,billAnalysis:null,
  consumption:1000,target:1300,monthlyConsumption:Array(12).fill(1000),detailedConsumption:false,
  hsp:[4.3,4.1,4.2,4.3,4.6,4.8,5.1,5.4,5.4,5.3,5.0,4.6],pr:80,shade:0,moduleW:610,moduleArea:2.7,manualModules:0,inverterKw:8,phase:30,selfUse:35,
- tariffName:'Equatorial Pará',tariff:1.1,fioB:0.25,tariffConfirmed:false,tariffSource:'',tariffValidUntil:'',lighting:35,otherFixed:0,startYear:2026,regime:'transition',post2028:100,
+ tariffName:'Equatorial Pará',tariff:1.32,fioB:0.4815,tariffConfirmed:false,tariffSource:'Referência das contas reais Equatorial Pará 2025–2026 (KB 21): tarifa com tributos R$ 1,32/kWh; Fio B integral R$ 0,37935 sem tributos (R$ 0,4815 com tributos); CIP por faixa de consumo. Conferir na fatura do cliente.',tariffValidUntil:'',lighting:155,otherFixed:0,startYear:2026,regime:'transition',post2028:100,
  pricing:'components',moduleCost:390,inverterCost:4200,kitCost:12000,supplier:'',kitDescription:'',costsConfirmed:false,labor:110,structure:75,electrical:800,engineering:1000,freight:450,extras:[],
  margin:25,taxes:0,commission:0,discount:0,downPayment:0,months:84,interest:1.49,financeFees:0,inflation:4,degradation:0.5,maintenance:0.5,discountRate:8,replacementYear:12,replacementCost:4000,validity:15,
  notes:'Valores sujeitos à vistoria e à confirmação das condições de instalação.',scope:'Projeto e homologação; fornecimento de equipamentos; instalação; materiais elétricos previstos; configuração do monitoramento.',status:'Rascunho',hspConfirmed:false,
@@ -70,17 +70,28 @@ export function fioFactor(year:number,regime:string,post2028:number){
  if(year<=2028)return Math.min(0.9,(year-2022)*0.15);
  return post2028/100;
 }
+// CIP (iluminação pública) por faixa de consumo mensal, a partir das contas reais
+// Equatorial Pará 2025–2026 (KB 21): acima de 1.000 kWh a CIP observada foi
+// R$ 139–167; a faixa até 500 kWh mantém a premissa anterior da plataforma
+// (R$ 35, sem evidência na amostra, que só tem contas acima de 1.000 kWh).
+// A CIP é municipal: o valor da fatura do cliente sempre prevalece.
+export function cipForConsumption(monthlyKwh:number){
+ if(monthlyKwh<=500)return 35;
+ if(monthlyKwh<=1500)return 155;
+ return 160;
+}
 export function monthlyBill(consumption:number,generation:number,p:SolarInput,year:number,escalation=1,openingCredits=0){
  const direct=Math.min(consumption,generation*p.selfUse/100),imported=Math.max(0,consumption-direct),injected=Math.max(0,generation-direct);
  const adjustment=p.billingAdjustment?.factor??1,billableImported=imported*adjustment;
- const transportRate=p.fioB*fioFactor(year,p.regime,p.post2028)+Math.max(0,p.compensationTax?.perKwh??0);
- // Preserve credits that would only replace the availability floor, with no reduction in the bill.
- const limit=p.tariff>transportRate?Math.max(0,(billableImported*p.tariff-p.phase*p.tariff)/(p.tariff-transportRate)):billableImported;
- const credit=Math.min(injected+Math.max(0,openingCredits),billableImported,limit),uncovered=Math.max(0,billableImported-credit);
+ // A distribuidora compensa até o consumo retirado; o custo de disponibilidade
+ // (mínimo da ligação × tarifa) é piso da energia não compensada e SOMA com a
+ // parcela Fio B sobre a energia compensada — composição conferida na fatura
+ // real GD2 de 10/2026 (KB 21, Cliente B): disponibilidade + Fio B + CIP.
+ const credit=Math.min(injected+Math.max(0,openingCredits),billableImported),uncovered=Math.max(0,billableImported-credit);
  const energy=uncovered*p.tariff*escalation,grid=credit*p.fioB*escalation*fioFactor(year,p.regime,p.post2028),floor=p.phase*p.tariff*escalation;
  const compensationTax=credit*Math.max(0,p.compensationTax?.perKwh??0)*escalation;
- const fixed=p.lighting+p.otherFixed,after=Math.max(floor,energy+grid+compensationTax)+fixed,before=Math.max(floor,consumption*adjustment*p.tariff*escalation)+fixed;
- return {before,after,savings:before-after,direct,imported,billableImported,meterAdjustmentKwh:imported-billableImported,injected,credit,uncovered,surplus:Math.max(0,injected-credit),grid,compensationTax,energy,floor,floorComplement:Math.max(0,floor-energy-grid-compensationTax),fixed,
+ const fixed=p.lighting+p.otherFixed,after=Math.max(floor,energy)+grid+compensationTax+fixed,before=Math.max(floor,consumption*adjustment*p.tariff*escalation)+fixed;
+ return {before,after,savings:before-after,direct,imported,billableImported,meterAdjustmentKwh:imported-billableImported,injected,credit,uncovered,surplus:Math.max(0,injected-credit),grid,compensationTax,energy,floor,floorComplement:Math.max(0,floor-energy),fixed,
   openingCredits,closingCredits:Math.max(0,openingCredits+injected-credit),creditsUsed:Math.min(openingCredits,credit)};
 }
 export function simulateEnergyYears(consumption:number[],generation:number[],p:SolarInput,years=25){

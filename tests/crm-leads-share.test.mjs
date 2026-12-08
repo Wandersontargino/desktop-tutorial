@@ -150,19 +150,19 @@ test('link público registra aberturas, revoga, regenera e expira sem vazar dado
 });
 
 const billHistory=(last=409)=>{const months=[380,392,401,388,415,430,445,438,420,405,398,last];return months.map((kwh,i)=>{const serial=2025*12+11+i;return {period:`${Math.floor(serial/12)}-${String(serial%12+1).padStart(2,'0')}`,kwh};});};
-const billLead=(over={})=>lead({billValue:484.9,source:'direct',externalId:'dm-foto-1',consumptionKwh:409,tariff:1.1,lighting:35,billReference:'11/2026',phase:30,distributor:'Equatorial Pará',classification:'Residencial',history:billHistory(),...over});
+const billLead=(over={})=>lead({billValue:574.88,source:'direct',externalId:'dm-foto-1',consumptionKwh:409,tariff:1.32,lighting:35,billReference:'11/2026',phase:30,distributor:'Equatorial Pará',classification:'Residencial',history:billHistory(),...over});
 
 test('lead com dados da conta usa o consumo real e reduz as pendências',()=>{
  const draft=draftProposalFromLead(billLead(),'2026-12-08T12:00:00.000Z');
- assert.equal(draft.billConsumption,409);assert.equal(draft.billTotal,484.9);assert.equal(draft.billReference,'11/2026');
+ assert.equal(draft.billConsumption,409);assert.equal(draft.billTotal,574.88);assert.equal(draft.billReference,'11/2026');
  assert.equal(draft.leadIntake.estimatedConsumption,false);assert.equal(draft.leadIntake.consumptionKwh,409);
  assert.deepEqual(draft.leadIntake.pendingFields,['custos','irradiação (HSP)']);
- assert.equal(draft.tariff,1.1);assert.equal(draft.tariffConfirmed,false);assert.match(draft.tariffSource,/confirmada por ele/);
+ assert.equal(draft.tariff,1.32);assert.equal(draft.tariffConfirmed,false);assert.match(draft.tariffSource,/confirmada por ele/);
  assert.equal(draft.lighting,35);assert.equal(draft.phase,30);assert.equal(draft.tariffName,'Equatorial Pará');
  assert.equal(draft.document,'');assert.equal(draft.address,'');assert.equal(draft.consumerUnit,'');
  assert.equal(inputSchema.safeParse(draft).success,true);
- const estimated=draftProposalFromLead(lead({billValue:484.9}),'2026-12-08T12:00:00.000Z');
- assert.equal(estimated.consumption,441);
+ const estimated=draftProposalFromLead(lead({billValue:574.88}),'2026-12-08T12:00:00.000Z');
+ assert.equal(estimated.consumption,436);
  assert.ok(calculate(draft).avgConsumption<calculate(estimated).avgConsumption);
 });
 
@@ -182,11 +182,11 @@ test('histórico de 12 meses vira consumo detalhado por mês do calendário',()=
 });
 
 test('aliases da conta são normalizados e documento/endereço não atravessam a fronteira',()=>{
- const normalized=normalizeLeadPayload({nome:'Ana',cidade:'Belém • PA',valorConta:'484,90',origem:'instagram',consumo:'409',tarifa:'1,10',cip:'35,00',referencia:'11/2026',fase:'monofasico',concessionaria:'Equatorial Pará',historico:[{periodo:'NOV/26',consumo:'409'}],cpf:'123.456.789-00',endereco:'Rua Fictícia, 123',unidadeConsumidora:'999'});
+ const normalized=normalizeLeadPayload({nome:'Ana',cidade:'Belém • PA',valorConta:'574,88',origem:'instagram',consumo:'409',tarifa:'1,32',cip:'35,00',referencia:'11/2026',fase:'monofasico',concessionaria:'Equatorial Pará',historico:[{periodo:'NOV/26',consumo:'409'}],cpf:'123.456.789-00',endereco:'Rua Fictícia, 123',unidadeConsumidora:'999'});
  assert.equal('cpf' in normalized,false);assert.equal('endereco' in normalized,false);assert.equal('unidadeConsumidora' in normalized,false);
  const parsed=leadIntakeSchema.safeParse(normalized);
  assert.equal(parsed.success,true);
- assert.equal(parsed.data.billValue,484.9);assert.equal(parsed.data.consumptionKwh,409);assert.equal(parsed.data.tariff,1.1);
+ assert.equal(parsed.data.billValue,574.88);assert.equal(parsed.data.consumptionKwh,409);assert.equal(parsed.data.tariff,1.32);
  assert.equal(parsed.data.phase,30);assert.deepEqual(parsed.data.history,[{period:'2026-11',kwh:409}]);
  assert.equal(leadIntakeSchema.safeParse({...normalized,document:'123'}).success,false);
  assert.equal(leadIntakeSchema.safeParse({...normalized,consumptionKwh:0}).success,false);
