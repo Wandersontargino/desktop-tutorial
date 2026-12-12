@@ -29,6 +29,13 @@
       "when": 1796757000000,
       "tag": "0003_integracoes_whatsapp_pvgis_aneel",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797000000000,
+      "tag": "0004_auth_ip_attempts",
+      "breakpoints": true
     }
   ]
 }

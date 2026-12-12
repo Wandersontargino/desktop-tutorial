@@ -2,6 +2,8 @@ import {
   ADMIN_COOKIE,
   ADMIN_SESSION_MS,
   attemptAdminUnlock,
+  changeOwnerPin,
+  clientIpFromHeaders,
   getSessionUser,
   lockAdminSession,
   ownerAuthStatus,
@@ -33,13 +35,18 @@ export async function POST(request: Request) {
   try {
     const raw = await request.text();
     if (raw.length > 1000) return Response.json({ error: 'Requisição inválida.' }, { status: 400, headers });
-    const { action, pin } = JSON.parse(raw);
+    const { action, pin, newPin, confirmation } = JSON.parse(raw);
     if (action === 'lock') {
       if (!(await lockAdminSession(request))) return Response.json({ error: 'Tente bloquear novamente.' }, { status: 409, headers });
       return Response.json({ configured: true, unlocked: false }, { headers: { ...headers, 'Set-Cookie': sessionCookie(ADMIN_COOKIE, '', 0, request) } });
     }
+    if (action === 'change-pin') {
+      const changed = await changeOwnerPin(request, pin, newPin, confirmation, clientIpFromHeaders(request.headers));
+      if (!changed.ok) return Response.json({ error: changed.error }, { status: changed.status, headers });
+      return Response.json({ configured: true, changed: true }, { headers });
+    }
     if (action !== 'unlock') return Response.json({ error: 'Ação inválida.' }, { status: 400, headers });
-    const result = await attemptAdminUnlock(pin);
+    const result = await attemptAdminUnlock(pin, clientIpFromHeaders(request.headers));
     if (!result.ok) return Response.json({ error: result.error }, { status: result.status, headers });
     return Response.json(
       { configured: true, unlocked: true, expiresAt: Date.now() + ADMIN_SESSION_MS },

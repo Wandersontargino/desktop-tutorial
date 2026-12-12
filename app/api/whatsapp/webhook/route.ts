@@ -27,5 +27,6 @@ export async function POST(request:Request){
  if(rawBody.length>MAX_BODY_BYTES)return Response.json({error:'Dados muito grandes.'},{status:413,headers});
  const result=await handlePost(db,config,rawBody,request.headers.get('x-hub-signature-256'));
  if(result.status===401)return Response.json({error:'Assinatura inválida.'},{status:401,headers});
+ if(result.status===503)return Response.json({error:'Integração de WhatsApp não configurada no servidor.'},{status:503,headers});
  return Response.json({ok:true},{status:200,headers});
 }

@@ -83,3 +83,12 @@ export const aneelAlerts = sqliteTable('aneel_alerts', {
  divergente:integer('divergente').notNull().default(0),detalhes:text('detalhes').notNull(),
  fonte:text('fonte').notNull(),createdAt:text('created_at').notNull(),
 },t=>[index('aneel_alerts_checked_at').on(t.checkedAt)]);
+
+// Tentativas de login/desbloqueio por IP (hash do IP, nunca o IP em claro),
+// para o limite por IP somado ao bloqueio global do PIN. Janela e bloqueio
+// em milissegundos desde a época; linhas paradas são expurgadas no uso.
+export const authIpAttempts = sqliteTable('auth_ip_attempts', {
+ ipHash:text('ip_hash').primaryKey(),failures:integer('failures').notNull().default(0),
+ windowStart:integer('window_start').notNull(),lockedUntil:integer('locked_until').notNull().default(0),
+ updatedAt:integer('updated_at').notNull(),
+},t=>[index('auth_ip_attempts_updated_at').on(t.updatedAt)]);

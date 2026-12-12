@@ -35,7 +35,13 @@ npx wrangler d1 migrations apply coopsun-solar --remote
 
 ```sh
 npx wrangler secret put COOPSUN_LEAD_INTAKE_TOKEN --config dist/server/wrangler.json
+npx wrangler secret put COOPSUN_SETUP_SECRET --config dist/server/wrangler.json
 ```
+
+O `COOPSUN_SETUP_SECRET` (segredo longo e aleatório, mínimo 24 caracteres)
+é a prova forte exigida no primeiro acesso para definir a credencial do
+dono. Sem ele, o primeiro acesso fica fechado. Ver
+[SEGURANCA-AUTENTICACAO.md](SEGURANCA-AUTENTICACAO.md).
 
 Cole o token de integração quando solicitado. Ele nunca vai para o código,
 para o Git ou para variáveis em texto puro do `wrangler.jsonc`.
@@ -68,11 +74,13 @@ ligado depois em Workers → Settings → Domains & Routes).
 ## 4. Primeiro acesso (criar o PIN)
 
 1. Abra a URL do Worker. Sem sessão, você cai em `/login`.
-2. Como ainda não há PIN configurado, a tela mostra "Primeiro acesso":
-   informe o e-mail do dono (`COOPSUN_OWNER_EMAIL`) e defina um PIN de
-   quatro dígitos (com confirmação).
+2. Toque em "Primeiro acesso: definir PIN ou senha": informe o e-mail do
+   dono (`COOPSUN_OWNER_EMAIL`), um PIN de 6 a 12 dígitos ou senha de pelo
+   menos 8 caracteres (com confirmação) e o `COOPSUN_SETUP_SECRET`.
 3. O login abre a sessão de 12h e o desbloqueio interno de 10 min.
-   Cinco tentativas incorretas bloqueiam novas tentativas por 15 minutos.
+   Cinco tentativas incorretas bloqueiam novas tentativas por 15 minutos
+   (contador atômico + limite por IP; a migration `0004` precisa estar
+   aplicada antes do deploy).
 
 Alternativa: configurar o secret `COOPSUN_ADMIN_PIN_BOOTSTRAP` (JSON com
 `salt`, `hash`, `id` e `ownerEmail` — nunca o PIN em texto puro) antes do

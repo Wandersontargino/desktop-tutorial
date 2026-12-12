@@ -1,12 +1,13 @@
-import { ownerAuthStatus } from '@/lib/owner-session';
+import { publicOwnerAuthStatus } from '@/lib/owner-session';
 
 export const dynamic = 'force-dynamic';
 const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 
 export async function GET(request: Request) {
   try {
-    return Response.json(await ownerAuthStatus(request), { headers });
+    // Sem sessão, o status não revela se o acesso já foi configurado.
+    return Response.json(await publicOwnerAuthStatus(request), { headers });
   } catch {
-    return Response.json({ configured: false, authenticated: false, adminUnlocked: false, lockedUntil: 0 }, { status: 503, headers });
+    return Response.json({ authenticated: false, adminUnlocked: false }, { status: 503, headers });
   }
 }

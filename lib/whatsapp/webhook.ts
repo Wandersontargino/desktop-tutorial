@@ -150,11 +150,13 @@ export function handleVerification(params:URLSearchParams,config:WhatsAppConfig)
  const result=verifyWebhookSubscription(params,config.verifyToken);
  return result.ok?{status:200,body:result.challenge}:{status:403,body:'Verificação recusada.'};
 }
-// POST: assinatura inválida (com segredo configurado) é 401 e nada é
-// processado. Assinatura válida responde 200 mesmo com JSON inesperado,
-// para a Meta não entrar em tempestade de reenvios.
+// POST: sem WHATSAPP_APP_SECRET a integração falha fechada (503, nada é
+// processado nem gravado), como o GET de verificação. Assinatura inválida
+// é 401 e nada é processado. Assinatura válida responde 200 mesmo com
+// JSON inesperado, para a Meta não entrar em tempestade de reenvios.
 export async function handlePost(db:ImportDB,config:WhatsAppConfig,rawBody:string,signatureHeader:string|null,deps:WebhookDeps={}):Promise<{status:number;summary:WebhookSummary|null}>{
- if(config.appSecret&&!(await verifySignature(rawBody,signatureHeader,config.appSecret)))return {status:401,summary:null};
+ if(!config.appSecret)return {status:503,summary:null};
+ if(!(await verifySignature(rawBody,signatureHeader,config.appSecret)))return {status:401,summary:null};
  let body:unknown;
  try{body=JSON.parse(rawBody);}catch{return {status:200,summary:null};}
  const summary=await processWebhookPayload(db,config,body,deps);
