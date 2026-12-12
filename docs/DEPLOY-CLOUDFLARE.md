@@ -109,7 +109,7 @@ sessão). Se perder o PIN, "Recuperar acesso com bootstrap" exige o
 segredo de configuração e um bootstrap com id novo; depois, troque o PIN
 em Configurações → "Sessões e alertas de acesso" (que também lista e
 encerra as sessões ativas) e remova a variável de bootstrap do ambiente.
-Ver [SEGURANCA-AUTENTICACAO.md](
+Ver [SEGURANCA-AUTENTICACAO.md](SEGURANCA-AUTENTICACAO.md).
 
 ## 5. Importar os dados do site antigo
 

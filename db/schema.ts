@@ -21,6 +21,9 @@ export const proposalShares = sqliteTable('proposal_shares', {
  tokenHash:text('token_hash').notNull(),enabled:integer('enabled').notNull().default(1),
  expiresAt:text('expires_at'),viewCount:integer('view_count').notNull().default(0),lastViewedAt:text('last_viewed_at'),
  createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull(),
+ // Data de emissão imutável do link (achado 14): fixada na criação/regeneração/
+ // reativação; aberturas nunca a atualizam. Linhas antigas herdam created_at.
+ issuedAt:text('issued_at'),
 },t=>[uniqueIndex('proposal_shares_token_hash').on(t.tokenHash),uniqueIndex('proposal_shares_owner_proposal').on(t.ownerId,t.proposalId)]);
 
 // Registro de cada abertura do link público (sem dados pessoais do visitante).
