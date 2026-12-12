@@ -34,7 +34,9 @@ export async function POST(request:Request){
    const {token,share}=await createShare(db,user!.userId,proposalId,expiresInDays??null);
    return Response.json({share,url:`${new URL(request.url).origin}/p/${token}`},{headers});
   }
-  const share=await setShareEnabled(db,user!.userId,proposalId,action==='enable');
+  const {share,token}=await setShareEnabled(db,user!.userId,proposalId,action==='enable');
+  // Reativar gera um token novo: a URL precisa voltar ao painel.
+  if(action==='enable')return Response.json({share,url:`${new URL(request.url).origin}/p/${token}`},{headers});
   return Response.json({share},{headers});
  }catch(e){return Response.json({error:e instanceof ShareFailure?e.message:'Não foi possível atualizar o link da proposta.'},{status:e instanceof ShareFailure?e.status:503,headers});}
 }

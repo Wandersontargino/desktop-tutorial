@@ -15,7 +15,7 @@ function database(){
  sql.exec(`CREATE TABLE solar_records(id TEXT PRIMARY KEY,owner_id TEXT,kind TEXT,payload TEXT,revision INTEGER,created_at TEXT,updated_at TEXT);
  CREATE TABLE lead_intakes(id TEXT PRIMARY KEY,owner_id TEXT,external_id TEXT,source TEXT,payload TEXT,client_id TEXT,proposal_id TEXT,created_at TEXT);
  CREATE UNIQUE INDEX lead_intakes_owner_external ON lead_intakes(owner_id,external_id);
- CREATE TABLE proposal_shares(id TEXT PRIMARY KEY,owner_id TEXT,proposal_id TEXT,token_hash TEXT,enabled INTEGER,expires_at TEXT,view_count INTEGER,last_viewed_at TEXT,created_at TEXT,updated_at TEXT);
+ CREATE TABLE proposal_shares(id TEXT PRIMARY KEY,owner_id TEXT,proposal_id TEXT,token_hash TEXT,enabled INTEGER,expires_at TEXT,view_count INTEGER,last_viewed_at TEXT,created_at TEXT,updated_at TEXT,issued_at TEXT);
  CREATE UNIQUE INDEX proposal_shares_token_hash ON proposal_shares(token_hash);
  CREATE UNIQUE INDEX proposal_shares_owner_proposal ON proposal_shares(owner_id,proposal_id);
  CREATE TABLE proposal_views(id TEXT PRIMARY KEY,share_id TEXT,proposal_id TEXT,viewed_at TEXT);
@@ -138,7 +138,10 @@ test('link público registra aberturas, revoga, regenera e expira sem vazar dado
  assert.equal(publicData.address,'');assert.equal(publicData.notes,'Valores sujeitos à vistoria e à confirmação das condições de instalação.');
  const withBill=publicProposalData({...input,billAnalysis:{reference:'11/2026',total:450,consumption:409,recurringTotal:450,hasSolar:false,classification:'Residencial baixa renda',document:'123',consumerUnit:'999',accountCode:'ABC',address:'Rua X',items:[{label:'Parcelamento de débitos',amount:50,recurring:true,category:'other'}],taxes:[{name:'ICMS',base:100,rate:18,amount:18}],notes:['nota do leitor'],history:[{period:'2026-11',kwh:409}]}});
  assert.equal(withBill.billAnalysis.classification,'');assert.deepEqual(withBill.billAnalysis.items,[]);assert.deepEqual(withBill.billAnalysis.taxes,[]);assert.deepEqual(withBill.billAnalysis.notes,[]);
- assert.equal(withBill.billAnalysis.total,450);assert.equal(withBill.billAnalysis.history[0].kwh,409);
+ assert.equal(withBill.billAnalysis.total,450);assert.equal(withBill.billAnalysis.consumption,409);assert.equal(withBill.billAnalysis.recurringTotal,450);
+ // Histórico mês a mês, referência/vencimento e saldos não atravessam (achado 12).
+ assert.deepEqual(withBill.billAnalysis.history,[]);assert.equal(withBill.billAnalysis.reference,'');assert.equal(withBill.billAnalysis.dueDate,'');
+ assert.equal(withBill.billAnalysis.special,false);assert.equal(withBill.billAnalysis.document,'');assert.equal(withBill.billAnalysis.consumerUnit,'');
  assert.equal(calculate(publicData).price,calculate(input).price);
  const fresh=await createShare(db,'owner-a','p1',null);
  assert.ok(await resolveShare(db,fresh.token,new Date()));

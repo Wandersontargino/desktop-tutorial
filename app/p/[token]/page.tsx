@@ -15,5 +15,5 @@ export default async function PublicProposalPage({params}:{params:Promise<{token
  const settings={...resolved.settings,company:resolved.settings.company||'CoopSun Energy',representative:resolved.settings.representative||'Wanderson Targino'};
  // Mesmo código da apresentação interna; a validade conta da emissão do link.
  const code=`CS-${resolved.createdAt.slice(0,4)}-${resolved.proposalId.replace(/^bill_/,'').replace(/-/g,'').slice(0,8).toUpperCase()}`;
- return <PublicProposal p={resolved.proposal} settings={settings} code={code} date={resolved.issuedAt}/>;
+ return <PublicProposal p={resolved.proposal} settings={settings} code={code} date={resolved.issuedAt} updatedAt={resolved.proposalUpdatedAt}/>;
 }
