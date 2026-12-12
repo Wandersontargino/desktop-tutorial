@@ -2,26 +2,33 @@
 import { useState } from 'react';
 import { LockKeyhole } from 'lucide-react';
 
-export default function LoginForm({ configured, returnTo }: { configured: boolean; returnTo: string }) {
+// Tela única de acesso: ela não revela se o acesso já foi configurado.
+// O primeiro acesso é uma escolha explícita de quem está na tela e exige o
+// segredo de bootstrap configurado no servidor (COOPSUN_SETUP_SECRET).
+export default function LoginForm({ returnTo }: { returnTo: string }) {
+  const [mode, setMode] = useState<'login' | 'setup'>('login');
   const [email, setEmail] = useState('');
   const [pin, setPin] = useState('');
   const [confirmation, setConfirmation] = useState('');
+  const [setupSecret, setSetupSecret] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const setup = mode === 'setup';
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
     setError('');
     try {
-      const response = await fetch(configured ? '/api/auth/login' : '/api/auth/setup', {
+      const response = await fetch(setup ? '/api/auth/setup' : '/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, pin, confirmation }),
+        body: JSON.stringify({ email, pin, confirmation, setupSecret }),
       });
       const data = (await response.json()) as { error?: string };
       setPin('');
       setConfirmation('');
+      setSetupSecret('');
       if (!response.ok) throw new Error(data.error || 'Não foi possível entrar.');
       window.location.href = returnTo;
     } catch (e) {
@@ -31,31 +38,44 @@ export default function LoginForm({ configured, returnTo }: { configured: boolea
   }
 
   return (
-    <form className="login-card" onSubmit={(e) => void submit(e)} aria-label={configured ? 'Entrar na CoopSun' : 'Configurar acesso da CoopSun'}>
+    <form className="login-card" onSubmit={(e) => void submit(e)} aria-label={setup ? 'Configurar acesso da CoopSun' : 'Entrar na CoopSun'}>
       <span className="round-icon"><LockKeyhole size={24} /></span>
-      <h1>{configured ? 'CoopSun · Acesso do proprietário' : 'CoopSun · Primeiro acesso'}</h1>
+      <h1>{setup ? 'CoopSun · Primeiro acesso' : 'CoopSun · Acesso do proprietário'}</h1>
       <p>
-        {configured
-          ? 'Entre com seu e-mail e PIN para acessar propostas, clientes e o funil de vendas.'
-          : 'Defina seu PIN de quatro dígitos. Ele protege o acesso à plataforma e à área interna de custos.'}
+        {setup
+          ? 'Defina um PIN de 6 a 12 dígitos ou uma senha de pelo menos 8 caracteres, informando também o segredo de configuração do servidor.'
+          : 'Entre com seu e-mail e PIN ou senha para acessar propostas, clientes e o funil de vendas.'}
       </p>
       <label className="field">
         <span>E-mail</span>
         <input autoFocus type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
       </label>
       <label className="field">
-        <span>{configured ? 'PIN de quatro dígitos' : 'Novo PIN de quatro dígitos'}</span>
-        <input type="password" inputMode="numeric" autoComplete={configured ? 'current-password' : 'new-password'} pattern="[0-9]{4}" maxLength={4} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} required />
+        <span>{setup ? 'Novo PIN ou senha' : 'PIN ou senha'}</span>
+        <input type="password" autoComplete={setup ? 'new-password' : 'current-password'} maxLength={128} value={pin} onChange={(e) => setPin(e.target.value)} required />
       </label>
-      {!configured && (
-        <label className="field">
-          <span>Confirme o PIN</span>
-          <input type="password" inputMode="numeric" autoComplete="new-password" pattern="[0-9]{4}" maxLength={4} value={confirmation} onChange={(e) => setConfirmation(e.target.value.replace(/\D/g, ''))} required />
-        </label>
+      {setup && (
+        <>
+          <label className="field">
+            <span>Confirme o PIN ou senha</span>
+            <input type="password" autoComplete="new-password" maxLength={128} value={confirmation} onChange={(e) => setConfirmation(e.target.value)} required />
+          </label>
+          <label className="field">
+            <span>Segredo de configuração do servidor</span>
+            <input type="password" autoComplete="off" maxLength={512} value={setupSecret} onChange={(e) => setSetupSecret(e.target.value)} required />
+          </label>
+        </>
       )}
       {error && <p className="pending-note" role="alert">{error}</p>}
-      <button className="btn primary full" disabled={busy || !email || pin.length !== 4 || (!configured && confirmation.length !== 4)}>
-        {busy ? 'Verificando…' : configured ? 'Entrar' : 'Definir PIN e entrar'}
+      <button className="btn primary full" disabled={busy || !email || pin.length < (setup ? 6 : 4) || (setup && (!confirmation || !setupSecret))}>
+        {busy ? 'Verificando…' : setup ? 'Definir credencial e entrar' : 'Entrar'}
+      </button>
+      <button
+        type="button"
+        className="btn secondary full"
+        onClick={() => { setMode(setup ? 'login' : 'setup'); setError(''); setPin(''); setConfirmation(''); setSetupSecret(''); }}
+      >
+        {setup ? 'Já tenho acesso: fazer login' : 'Primeiro acesso: definir PIN ou senha'}
       </button>
       <small>A sessão dura 12 horas. Cinco tentativas incorretas bloqueiam novas tentativas por 15 minutos.</small>
     </form>

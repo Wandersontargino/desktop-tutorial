@@ -4,8 +4,9 @@
 //
 // Variáveis:
 // - WHATSAPP_API_ENABLED: feature flag. Só envia mensagens se for exatamente 'true'.
-//   Com a flag desligada (padrão), o webhook aceita e registra metadados mínimos,
-//   sem enviar nada — é o estado "pronto para ligar".
+//   Com a flag desligada (padrão), o webhook assinado registra metadados mínimos,
+//   sem enviar nada — é o estado "pronto para ligar". Sem WHATSAPP_APP_SECRET,
+//   o POST do webhook responde 503 e não processa nada (falha fechada).
 // - WHATSAPP_VERIFY_TOKEN: token que a Meta devolve no GET de verificação do webhook.
 // - WHATSAPP_APP_SECRET: segredo do app da Meta, usado no HMAC do X-Hub-Signature-256.
 // - WHATSAPP_ACCESS_TOKEN: token de acesso da Cloud API (system user, longa duração).

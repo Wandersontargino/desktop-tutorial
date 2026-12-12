@@ -184,3 +184,18 @@ test('templates de follow-up mapeiam os dias 0/1/3/7/14 do CRM',async()=>{
  const off=await sendFollowupTemplate(config(),'5591900000001',1,{nome:'Ana'});
  assert.equal(off.skipped,'disabled');
 });
+
+test('achado 4: POST sem WHATSAPP_APP_SECRET responde 503 e não processa nada',async()=>{
+ const db=database(),sent=[];
+ const body=JSON.stringify(payload({text:'SIMULAÇÃO'}));
+ const noSecret=config({WHATSAPP_APP_SECRET:'',WHATSAPP_API_ENABLED:'true'});
+ const refused=await handlePost(db,noSecret,body,sign(body),{sendTextFn:async()=>{sent.push(1);return {ok:true};},now});
+ assert.equal(refused.status,503);assert.equal(refused.summary,null);
+ assert.equal(count(db,'whatsapp_events'),0);assert.equal(count(db,'whatsapp_conversations'),0);
+ assert.equal(count(db,'lead_intakes'),0);assert.equal(sent.length,0);
+ // Com segredo e assinatura válida o caminho feliz continua, inclusive com
+ // a flag desligada (só metadados, sem envio).
+ const signed=await handlePost(db,config(),body,sign(body),{sendTextFn:async()=>{sent.push(1);return {ok:true};},now});
+ assert.equal(signed.status,200);assert.equal(signed.summary.commercial,1);
+ assert.equal(count(db,'whatsapp_events'),1);assert.equal(sent.length,0);
+});

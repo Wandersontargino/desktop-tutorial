@@ -9,6 +9,11 @@ export const SESSION_MS = 12 * 60 * 60 * 1000;
 export const ADMIN_SESSION_MS = 10 * 60 * 1000;
 export const MAX_PIN_FAILURES = 5;
 export const PIN_LOCK_MS = 15 * 60 * 1000;
+// Limite por IP somado ao global (achado 1): o mesmo IP que esgota as
+// tentativas é recusado antes de tocar o contador global, pelo mesmo prazo
+// do bloqueio legítimo (15 min), para não punir o dono além do já previsto.
+export const MAX_IP_FAILURES = 5;
+export const IP_LOCK_MS = PIN_LOCK_MS;
 
 export type OwnerUser = {
   userId: string;
@@ -30,6 +35,8 @@ export type SessionEntry = { hash: string; expires: number };
 export type OwnerGate = {
   salt: string;
   hash: string;
+  // Iterações do PBKDF2 usadas neste hash. Ausente = gate legado (100 mil).
+  iterations?: number;
   failures: number;
   lockedUntil: number;
   sessions: SessionEntry[];
@@ -174,4 +181,27 @@ export function safeReturnPath(value: string): string {
 
 export function loginPath(returnTo = '/'): string {
   return `/login?return_to=${encodeURIComponent(safeReturnPath(returnTo))}`;
+}
+
+// Status de autenticação como pode sair para o cliente: quem não está
+// autenticado não aprende se o acesso já foi configurado nem até quando vai
+// um bloqueio (achado 2). Autenticado, os campos voltam para a interface.
+export type AuthStatus = {
+  configured: boolean;
+  authenticated: boolean;
+  adminUnlocked: boolean;
+  lockedUntil: number;
+};
+export function authStatusForClient(status: AuthStatus): Partial<AuthStatus> & { authenticated: boolean; adminUnlocked: boolean } {
+  if (!status.authenticated) return { authenticated: false, adminUnlocked: false };
+  return status;
+}
+
+// IP do cliente para o limite por IP. Só o cabeçalho que a Cloudflare
+// injeta (CF-Connecting-IP) é confiável; X-Forwarded-For é forjável pelo
+// cliente e é ignorado de propósito. Sem o cabeçalho, todos caem no balde
+// 'desconhecido' (ambiente local/teste), que também tem limite.
+export function clientIpFromHeaders(headers: { get(name: string): string | null }): string {
+  const ip = (headers.get('cf-connecting-ip') || '').trim();
+  return ip.length > 0 && ip.length <= 64 && !/[\s,]/.test(ip) ? ip : 'desconhecido';
 }

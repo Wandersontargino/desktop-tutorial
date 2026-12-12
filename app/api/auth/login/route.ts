@@ -4,6 +4,7 @@ import {
   SESSION_COOKIE,
   SESSION_MS,
   attemptOwnerLogin,
+  clientIpFromHeaders,
   sessionCookie,
 } from '@/lib/owner-session';
 
@@ -18,7 +19,7 @@ export async function POST(request: Request) {
     const raw = await request.text();
     if (raw.length > 1000) return Response.json({ error: 'Requisição inválida.' }, { status: 400, headers });
     const { email, pin } = JSON.parse(raw);
-    const result = await attemptOwnerLogin(email, pin);
+    const result = await attemptOwnerLogin(email, pin, clientIpFromHeaders(request.headers));
     if (!result.ok) return Response.json({ error: result.error }, { status: result.status, headers });
     const responseHeaders = new Headers(headers);
     responseHeaders.append('Set-Cookie', sessionCookie(SESSION_COOKIE, result.sessionToken, SESSION_MS / 1000, request));

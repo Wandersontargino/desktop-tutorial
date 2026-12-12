@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getOwnerUser } from '@/app/owner-auth';
-import { initializeOwnerGate } from '@/lib/owner-session';
 import { safeReturnPath } from '@/lib/owner-auth';
 import LoginForm from './login-form';
 
@@ -13,15 +12,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const returnTo = safeReturnPath(return_to || '/');
   const user = await getOwnerUser();
   if (user) redirect(returnTo);
-  let configured = false;
-  try {
-    configured = !!(await initializeOwnerGate());
-  } catch {
-    configured = false;
-  }
+  // Não consultar nem expor se o acesso já foi configurado: a tela é a mesma
+  // para login e primeiro acesso (achado 2 da auditoria de 2026-12-12).
   return (
     <main className="login-shell">
-      <LoginForm configured={configured} returnTo={returnTo} />
+      <LoginForm returnTo={returnTo} />
     </main>
   );
 }
