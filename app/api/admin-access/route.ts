@@ -41,9 +41,21 @@ export async function POST(request: Request) {
       return Response.json({ configured: true, unlocked: false }, { headers: { ...headers, 'Set-Cookie': sessionCookie(ADMIN_COOKIE, '', 0, request) } });
     }
     if (action === 'change-pin') {
-      const changed = await changeOwnerPin(request, pin, newPin, confirmation, clientIpFromHeaders(request.headers));
-      if (!changed.ok) return Response.json({ error: changed.error }, { status: changed.status, headers });
-      return Response.json({ configured: true, changed: true }, { headers });
+      // Erro próprio da troca: depois da correção em changeCredential, um
+      // 503 aqui só acontece ANTES da troca ser gravada — a credencial
+      // atual continua valendo. A mensagem diz isso, em vez do genérico
+      // "não foi possível acessar a área interna", que fazia o dono achar
+      // que a troca tinha falhado mesmo quando o novo PIN já estava valendo.
+      try {
+        const changed = await changeOwnerPin(request, pin, newPin, confirmation, clientIpFromHeaders(request.headers));
+        if (!changed.ok) return Response.json({ error: changed.error }, { status: changed.status, headers });
+        return Response.json({ configured: true, changed: true }, { headers });
+      } catch {
+        return Response.json(
+          { error: 'Não foi possível concluir a troca agora. Sua credencial atual continua valendo — aguarde alguns instantes e tente novamente.' },
+          { status: 503, headers },
+        );
+      }
     }
     if (action !== 'unlock') return Response.json({ error: 'Ação inválida.' }, { status: 400, headers });
     const result = await attemptAdminUnlock(pin, clientIpFromHeaders(request.headers));

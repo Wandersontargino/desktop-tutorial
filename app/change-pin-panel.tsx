@@ -25,10 +25,12 @@ export default function ChangePinPanel() {
         body: JSON.stringify({ action: 'change-pin', pin: current, newPin: next, confirmation }),
       });
       const data = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(data.error || 'Não foi possível trocar a credencial.');
+      // Só limpa os campos quando a troca foi confirmada: numa falha os
+      // valores digitados permanecem, para não obrigar a redigitar tudo.
       setCurrent('');
       setNext('');
       setConfirmation('');
-      if (!response.ok) throw new Error(data.error || 'Não foi possível trocar a credencial.');
       setMessage('Credencial trocada. Use o novo PIN ou senha nos próximos acessos; outras sessões foram encerradas.');
     } catch (e) {
       setError((e as Error).message);

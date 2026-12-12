@@ -241,6 +241,45 @@ test('achado 6: troca de PIN mantém a sessão atual com origem registrada', asy
   assert.equal(auditRows(db).some((e) => e.kind === 'pin_change'), true);
 });
 
+// Diagnóstico da troca de PIN em 2026-12-12: a troca falhou em produção com
+// 503 genérico ("não foi possível acessar a área interna"). O caminho feliz
+// foi reproduzido contra SQLite real e funciona; o defeito real era que uma
+// falha na limpeza pós-troca (DELETE da reserva do IP) mascarava como 503
+// uma troca que já tinha sido gravada — o dono achava que nada tinha
+// mudado, quando o novo PIN já estava valendo. A limpeza agora é melhor
+// esforço: mesmo com o DELETE falhando, a troca retorna sucesso.
+test('troca de PIN: falha na limpeza da reserva do IP não desfaz a troca', async () => {
+  const db = database();
+  await seedLegacyGate(db);
+  const ip = '198.51.100.41';
+  // Linha do IP já existente, para a reserva não fazer o DELETE de expurgo
+  // (que também falharia no banco com defeito e contaminaria o teste).
+  const hashedIp = await tokenHash(`coopsun-auth-ip:${ip}`);
+  db.sql.prepare('INSERT INTO auth_ip_attempts VALUES (?,?,?,?,?)')
+    .run(hashedIp, 0, NOW, 0, NOW);
+  const failingDb = {
+    ...db,
+    prepare: (query) => {
+      if (typeof query === 'string' && query.startsWith('DELETE FROM auth_ip_attempts')) {
+        throw new Error('banco indisponível (simulado)');
+      }
+      return db.prepare(query);
+    },
+  };
+  const changed = await changeCredential(failingDb, CONFIG, KIND, {
+    currentCredential: '1234',
+    newCredential: '739204',
+    confirmation: '739204',
+    ip,
+    currentSessionHash: '',
+    currentAdminHash: '',
+    now: NOW,
+  });
+  assert.equal(changed.ok, true, 'a troca gravada não pode virar erro por causa da limpeza');
+  assert.equal(readGate(db).iterations, PIN_ITERATIONS, 'o novo hash (600 mil iterações) foi gravado');
+  assert.equal((await login(db, '739204', '198.51.100.42', NOW + 1000)).ok, true, 'o novo PIN entra');
+});
+
 test('achado 6: leitura sem admin não devolve cadastro nem texto da conta', () => {
   const p = (changes = {}) => ({ ...structuredClone(DEFAULT_INPUT), ...changes });
   const original = p({
