@@ -3,7 +3,8 @@ import { useState } from 'react';
 
 // Troca de credencial do dono (Configurações). O PIN antigo de 4 dígitos
 // continua valendo até a troca; a nova credencial já nasce no padrão forte
-// (PIN de 6 a 12 dígitos ou senha de pelo menos 8 caracteres).
+// (PIN de 6 a 12 dígitos ou senha de pelo menos 8 caracteres, sem
+// sequências óbvias, repetições ou senhas comuns).
 export default function ChangePinPanel() {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -41,7 +42,8 @@ export default function ChangePinPanel() {
       <h2>Trocar PIN ou senha</h2>
       <p className="body-copy">
         Seu PIN atual continua funcionando. Quando quiser reforçar o acesso, defina um PIN de 6 a 12 dígitos
-        ou uma senha de pelo menos 8 caracteres. A troca encerra as sessões de outros navegadores.
+        ou uma senha de pelo menos 8 caracteres, sem sequências óbvias (como 123456), repetições do mesmo
+        caractere ou senhas comuns. A troca encerra as sessões de outros navegadores.
       </p>
       <form onSubmit={(e) => void submit(e)}>
         <div className="form-grid">

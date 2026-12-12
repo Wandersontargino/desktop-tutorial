@@ -43,7 +43,7 @@ export default function LoginForm({ returnTo }: { returnTo: string }) {
       <h1>{setup ? 'CoopSun · Primeiro acesso' : 'CoopSun · Acesso do proprietário'}</h1>
       <p>
         {setup
-          ? 'Defina um PIN de 6 a 12 dígitos ou uma senha de pelo menos 8 caracteres, informando também o segredo de configuração do servidor.'
+          ? 'Defina um PIN de 6 a 12 dígitos ou uma senha de pelo menos 8 caracteres, sem sequências óbvias (como 123456), repetições ou senhas comuns, informando também o segredo de configuração do servidor.'
           : 'Entre com seu e-mail e PIN ou senha para acessar propostas, clientes e o funil de vendas.'}
       </p>
       <label className="field">

@@ -10,6 +10,10 @@
 // sem oráculo. Nenhuma escrita do contador é ignorada: erro de banco sobe e
 // a rota responde 503 genérico. O limite por IP (tabela auth_ip_attempts,
 // migration 0004) é conferido antes e recusado sem tocar o contador global.
+// A reserva do IP conta em qualquer estado (sem gate, com gate, durante o
+// bloqueio global) e nunca é devolvida sem prova do segredo de bootstrap:
+// o mesmo IP recebe 429 após o limite sempre, sem oráculo de estado e sem
+// escrita depois do bloqueio do IP.
 import {
   LEGACY_PIN_ITERATIONS,
   NEW_CREDENTIAL_MESSAGE,
@@ -62,14 +66,33 @@ async function ipHash(ip: string): Promise<string> {
 type IpRow = { failures: number; locked_until: number };
 
 // Reserva atômica no contador do IP. Devolve se ESTA tentativa pode ser
-// avaliada: reservas até o limite podem; acima dele (ou durante o bloqueio
-// do IP) não podem, e o prazo do bloqueio não é renovado por insistência.
-async function reserveIpAttempt(db: AuthDb, hashedIp: string, now: number): Promise<boolean> {
-  // Expurgo oportunista: linhas paradas há mais de 24h não servem mais.
-  await db
-    .prepare('DELETE FROM auth_ip_attempts WHERE updated_at <= ?')
-    .bind(now - 24 * 60 * 60 * 1000)
-    .run();
+// avaliada e em qual contagem ela caiu: reservas até o limite podem; acima
+// dele (ou durante o bloqueio do IP) não podem, e o prazo do bloqueio não
+// é renovado por insistência. IP já bloqueado é recusado só com leitura,
+// sem escrita nenhuma: insistir depois do bloqueio não gera flood de
+// escritas no D1 (ressalva da revisão de 2026-12-12). A leitura é só o
+// caminho rápido — quem decide sob concorrência continua sendo o UPSERT
+// atômico abaixo.
+async function reserveIpAttempt(
+  db: AuthDb,
+  hashedIp: string,
+  now: number,
+): Promise<{ allowed: boolean; failures: number }> {
+  const existing = await db
+    .prepare('SELECT failures, locked_until FROM auth_ip_attempts WHERE ip_hash = ?')
+    .bind(hashedIp)
+    .first<IpRow>();
+  if (existing && existing.locked_until > now) {
+    return { allowed: false, failures: existing.failures };
+  }
+  if (!existing) {
+    // Expurgo oportunista ao estrear um IP: linhas paradas há mais de 24h
+    // não servem mais. Fora da estreia, nenhuma escrita extra por tentativa.
+    await db
+      .prepare('DELETE FROM auth_ip_attempts WHERE updated_at <= ?')
+      .bind(now - 24 * 60 * 60 * 1000)
+      .run();
+  }
   const row = await db
     .prepare(
       `INSERT INTO auth_ip_attempts (ip_hash, failures, window_start, locked_until, updated_at)
@@ -103,12 +126,18 @@ async function reserveIpAttempt(db: AuthDb, hashedIp: string, now: number): Prom
     )
     .first<IpRow>();
   if (!row) throw new Error('Falha ao registrar tentativa de acesso.');
-  return row.failures <= MAX_IP_FAILURES;
+  return { allowed: row.failures <= MAX_IP_FAILURES, failures: row.failures };
 }
 
-// Devolve a reserva do IP quando a tentativa nem foi avaliada (bloqueio
-// global vigente ou acesso ainda não configurado): insistir durante o
-// bloqueio global não pode bloquear o IP do dono por tabela.
+// Devolve a reserva do IP só no primeiro acesso, depois que o segredo de
+// bootstrap e o e-mail do dono já foram provados e a recusa é de validação
+// (credencial fraca, confirmação, já configurado): quem provou o segredo
+// não pode ficar trancado por corrigir um erro de digitação. Sem essa
+// prova — e em todo o login/desbloqueio/troca — a reserva NUNCA é
+// devolvida: sem gate ou durante o bloqueio global, as tentativas contam
+// no limite do IP igual às avaliadas, senão o limite nunca morde nesses
+// estados, o padrão de respostas revela se o acesso está configurado e a
+// insistência vira flood de requisições/escritas (ressalva 2026-12-12).
 async function releaseIpAttempt(db: AuthDb, hashedIp: string, now: number): Promise<void> {
   await db
     .prepare(
@@ -255,12 +284,21 @@ async function verifyCredential(
   input: { emailOk: boolean; credential: unknown; ip: string; now: number },
 ): Promise<AttemptOutcome> {
   const hashedIp = await ipHash(input.ip);
-  if (!(await reserveIpAttempt(db, hashedIp, input.now))) return { outcome: 'locked' };
+  const ip = await reserveIpAttempt(db, hashedIp, input.now);
+  if (!ip.allowed) return { outcome: 'locked' };
   const gate = await reserveGateAttempt(db, config, kind, input.now);
   if (!gate) {
-    await releaseIpAttempt(db, hashedIp, input.now);
+    // Sem reserva de volta (ver releaseIpAttempt): a tentativa conta no IP
+    // em qualquer estado. Gate existente = bloqueio global vigente, 429
+    // imediato como antes. Sem gate, a resposta imita a de PIN errado com
+    // gate: 403 nas primeiras tentativas — com o mesmo custo de hash, para
+    // o tempo não entregar o estado — e 429 ao atingir o limite do IP,
+    // igual à 5ª falha avaliada. Depois do limite, o caminho rápido do IP
+    // responde 429 sem escrita, com ou sem gate.
     const existing = await readGateRow(db, config, kind);
-    return { outcome: existing ? 'locked' : 'not-configured' };
+    if (existing) return { outcome: 'locked' };
+    await pinHash(input.credential as string, 'coopsun-acesso-nao-configurado', PIN_ITERATIONS);
+    return { outcome: ip.failures >= MAX_IP_FAILURES ? 'locked' : 'not-configured' };
   }
   if (gate.failures > MAX_PIN_FAILURES) {
     // Reserva excedente de lote paralelo: não avalia o PIN (nem o certo) e
@@ -416,13 +454,17 @@ export async function setupCredential(
 ): Promise<AuthResult> {
   const now = input.now ?? Date.now();
   const hashedIp = await ipHash(input.ip);
-  if (!(await reserveIpAttempt(db, hashedIp, now))) {
+  const ip = await reserveIpAttempt(db, hashedIp, now);
+  if (!ip.allowed) {
     return { ok: false, status: 429, error: LOCKED_MESSAGE };
   }
   const proofOk =
     (await secretMatches(input.setupSecret, input.expectedSetupSecret)) &&
     emailMatchesOwner(input.email, config);
   if (!proofOk) {
+    // Prova errada conta no IP e, ao atingir o limite, vira o mesmo 429 do
+    // login — sem devolver reserva para quem não provou o segredo.
+    if (ip.failures >= MAX_IP_FAILURES) return { ok: false, status: 429, error: LOCKED_MESSAGE };
     return { ok: false, status: 403, error: 'Não foi possível configurar o acesso.' };
   }
   if (!validNewCredential(input.credential)) {
