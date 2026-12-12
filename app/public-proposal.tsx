@@ -6,9 +6,10 @@ import FinancingOptions from './financing-options';
 type Brand={company:string;tagline:string;representative:string;phone:string;email:string;cnpj?:string};
 // Apresentação pública somente-leitura. Recebe a proposta já saneada no servidor
 // (sem custos internos, margem, comissão nem identificadores do cliente).
-export default function PublicProposal({p,settings,code,date}:{p:SolarInput;settings:Brand;code:string;date:string}){
+export default function PublicProposal({p,settings,code,date,updatedAt}:{p:SolarInput;settings:Brand;code:string;date:string;updatedAt?:string}){
  const c=calculate(p),t=p.proposalDetails;
  const when=new Date(date).toLocaleDateString('pt-BR',{timeZone:'America/Fortaleza'}),valid=new Date(date);valid.setDate(valid.getDate()+p.validity);
+ const updated=updatedAt?new Date(updatedAt).toLocaleDateString('pt-BR',{timeZone:'America/Fortaleza'}):null;
  return <main className="public-proposal">
   <header className="public-proposal-header">
    <span><Sun size={22}/>{settings.company}</span>
@@ -20,6 +21,7 @@ export default function PublicProposal({p,settings,code,date}:{p:SolarInput;sett
     <h1>Energia para o seu próximo passo.</h1>
     <p>Preparada para <b>{p.client||'cliente'}</b>{p.city?<> · {p.city}</>:null}</p>
     <p>Validade: {valid.toLocaleDateString('pt-BR',{timeZone:'America/Fortaleza'})} ({p.validity} dias).</p>
+    {updated&&<p>Conteúdo atualizado em {updated} · a data de emissão não muda a cada abertura.</p>}
    </div>
    <SolarCoverArt/>
   </section>

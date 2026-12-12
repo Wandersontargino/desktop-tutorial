@@ -4,7 +4,7 @@ import {sameBillCustomer} from './bill-reconciliation.ts';
 export function financialReference(p:SolarInput){
  const b=p.billAnalysis,basis=p.referenceBasis??'last';
  if(!b)return {basis,amount:null,kwh:null,estimated:true,label:'Referência sem fatura',source:'Importe a fatura para comparar com o valor pago.'};
- if(basis==='last')return {basis,amount:b.total,kwh:b.consumption,estimated:false,label:`Última fatura · ${b.reference}`,source:'Total efetivamente cobrado, incluindo eventuais identificados no Raio-X.'};
+ if(basis==='last')return {basis,amount:b.total,kwh:b.consumption,estimated:false,label:b.reference?`Última fatura · ${b.reference}`:'Última fatura',source:'Total efetivamente cobrado, incluindo eventuais identificados no Raio-X.'};
  const history=b.history.slice().sort((a,b)=>a.period.localeCompare(b.period)).slice(-12);
  if(!history.length)return {basis,amount:null,kwh:null,estimated:true,label:'Histórico não disponível',source:'Não há meses de consumo suficientes para esta referência.'};
  const key=(s:string)=>/^\d{2}\/\d{4}$/.test(s)?s.slice(3)+'-'+s.slice(0,2):s;
