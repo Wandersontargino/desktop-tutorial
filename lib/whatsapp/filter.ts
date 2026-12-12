@@ -16,7 +16,15 @@
 // Palavras-chave das campanhas (comentários dos Reels/carrosséis). Comparadas
 // como token inteiro do texto normalizado (sem acentos, minúsculas), para que
 // "ar" e "sol" não casem dentro de outras palavras ("chegar", "solto").
-export const CAMPAIGN_KEYWORDS=['simulacao','conta','fiob','limpeza','ar','sol','hora','apagao','erros','guia'] as const;
+//
+// Achado 10 da auditoria de 2026-12-12: 'conta', 'ar', 'sol' e 'hora' são
+// genéricas demais para casar dentro de qualquer frase ("que horas são?",
+// "liga o ar", "minha conta no banco") e capturavam conversa pessoal. Saíram
+// daqui; só as inequívocas ficam como token livre. As quatro genéricas
+// continuam valendo apenas como mensagem isolada (BARE_KEYWORDS): quem
+// responde só "CONTA" no WhatsApp está usando a palavra-chave da campanha.
+export const CAMPAIGN_KEYWORDS=['simulacao','fiob','limpeza','apagao','erros','guia'] as const;
+export const BARE_KEYWORDS=['conta','ar','sol','hora'] as const;
 // "fio b" digitado com espaço vira dois tokens; a frase cobre esse caso.
 const CAMPAIGN_PHRASES=['fio b'];
 // Termos e frases de intenção comercial (texto normalizado). Frases primeiro,
@@ -45,6 +53,24 @@ export const tokensOf=(normalized:string)=>normalized.split(/[^a-z0-9]+/).filter
 
 export type Classification={commercial:boolean;reason:string;matched?:string};
 export type ClassifyInput={text?:string;hasReferral?:boolean;isButtonReply?:boolean};
+// Opt-out (achado 10): "pare", "sair", "cancelar" e variações encerram o
+// tratamento comercial da conversa. Regra conservadora contra falsos
+// positivos ("vou sair daqui a pouco" não é opt-out): vale a palavra isolada
+// (mensagem inteira) ou frase explícita de recusa. O webhook decide quando
+// aplicar: com conversa existente, qualquer uma destas formas vale; sem
+// conversa, só a palavra isolada registra o opt-out.
+const OPT_OUT_WORDS=new Set(['pare','sair','cancelar','cancele','descadastrar','remover','remova','stop']);
+const OPT_OUT_PHRASES=['pare de','nao quero','cancele','cancelar','descadastrar','remova meu','remover meu','stop'];
+export function isOptOutMessage(text?:string):boolean{
+ const normalized=normalizeText(text||'');
+ if(!normalized)return false;
+ if(OPT_OUT_WORDS.has(normalized))return true;
+ return OPT_OUT_PHRASES.some(phrase=>normalized.includes(phrase));
+}
+// Só a palavra isolada ("PARE", "SAIR"): registra o opt-out mesmo sem
+// conversa anterior, para um contato que nunca abriu atendimento comercial
+// também ser respeitado.
+export const isBareOptOutWord=(text?:string)=>OPT_OUT_WORDS.has(normalizeText(text||''));
 export function classifyMessage(input:ClassifyInput):Classification{
  if(input.hasReferral)return {commercial:true,reason:'referral de anúncio/link'};
  if(input.isButtonReply)return {commercial:true,reason:'resposta a botão de template'};
@@ -52,6 +78,7 @@ export function classifyMessage(input:ClassifyInput):Classification{
  if(!normalized)return {commercial:false,reason:'sem texto classificável'};
  const tokens=new Set(tokensOf(normalized));
  for(const keyword of CAMPAIGN_KEYWORDS)if(tokens.has(keyword))return {commercial:true,reason:'palavra-chave de campanha',matched:keyword};
+ if(tokens.size===1)for(const keyword of BARE_KEYWORDS)if(tokens.has(keyword))return {commercial:true,reason:'palavra-chave de campanha (isolada)',matched:keyword};
  for(const phrase of CAMPAIGN_PHRASES)if(` ${normalized} `.includes(` ${phrase} `))return {commercial:true,reason:'palavra-chave de campanha',matched:phrase};
  for(const phrase of COMMERCIAL_PHRASES)if(normalized.includes(phrase))return {commercial:true,reason:'intenção comercial no texto',matched:phrase};
  for(const token of COMMERCIAL_TOKENS)if(token.includes(' ')?normalized.includes(token):tokens.has(token))return {commercial:true,reason:'intenção comercial no texto',matched:token};

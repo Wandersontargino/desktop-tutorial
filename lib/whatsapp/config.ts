@@ -13,6 +13,10 @@
 // - WHATSAPP_PHONE_NUMBER_ID: ID do número remetente na Cloud API.
 // - WHATSAPP_WABA_ID: ID da conta WhatsApp Business (opcional; usado só em diagnóstico).
 // - COOPSUN_LEAD_INTAKE_OWNER_ID: mesma conta proprietária dos leads do intake.
+// - COOPSUN_HASH_SECRET: segredo do servidor para o HMAC dos hashes de telefone/IP
+//   (achado 11 da auditoria de 2026-12-12; mínimo 24 caracteres). Sem ele, os
+//   hashes caem para o legado sem sal (compatibilidade de transição) — ver
+//   docs/SEGURANCA-INTAKE-WHATSAPP.md; configurar no deploy.
 export const GRAPH_API_VERSION='v23.0';
 export const GRAPH_API_BASE=`https://graph.facebook.com/${GRAPH_API_VERSION}`;
 
@@ -28,6 +32,7 @@ export type WhatsAppConfig={
  phoneNumberId:string;
  wabaId:string;
  ownerId:string;
+ hashSecret:string;
 };
 const text=(value:unknown)=>typeof value==='string'?value.trim():'';
 export function readWhatsAppConfig(env:Record<string,unknown>):WhatsAppConfig{
@@ -39,6 +44,7 @@ export function readWhatsAppConfig(env:Record<string,unknown>):WhatsAppConfig{
   phoneNumberId:text(env.WHATSAPP_PHONE_NUMBER_ID),
   wabaId:text(env.WHATSAPP_WABA_ID),
   ownerId:text(env.COOPSUN_LEAD_INTAKE_OWNER_ID),
+  hashSecret:text(env.COOPSUN_HASH_SECRET),
  };
 }
 // Pronto para enviar = flag ligada + credenciais de envio presentes. A flag sozinha
