@@ -54,7 +54,7 @@ hashes de telefone/IP do intake e do WhatsApp (achado 11 da auditoria de
 funciona, mas o achado não fecha. Os tokens por origem do intake
 (`..._SIMULADOR`, `..._QUIZ`, `..._DIRECT`, `..._MANUAL`) vinculam cada
 token à sua origem (achado 9); sem eles, só o token legado vale. Antes de
-publicar, aplique também a migration `drizzle/0006_lead_replay_alerts.sql`
+publicar, aplique também a migration `drizzle/0007_lead_replay_alerts.sql`
 (tabela de alertas de replay divergente). Ver
 [SEGURANCA-INTAKE-WHATSAPP.md](SEGURANCA-INTAKE-WHATSAPP.md).
 

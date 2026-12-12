@@ -56,7 +56,7 @@ idempotência descartar o lead real.
   aqui se vincula o token à origem. A origem `whatsapp` é interna (o webhook
   cria o lead direto, sem passar pela rota HTTP) e não tem token próprio.
 - Alerta em replay divergente (`lib/lead-intake-server.ts` + tabela
-  `lead_replay_alerts`, migration `drizzle/0006_lead_replay_alerts.sql`): o
+  `lead_replay_alerts`, migration `drizzle/0007_lead_replay_alerts.sql`): o
   replay agora compara cidade, valor da conta, nome e impressão do contato
   com o registro original; divergindo, grava um alerta (idempotente por
   conteúdo, sem duplicar no reenvio) e devolve `replayDivergent:true` na
@@ -155,12 +155,12 @@ opacos, sem quebrar consultas.
 ## O que falta para o deploy
 
 1. **Aplicar a migration antes de publicar o Worker** (ordem obrigatória):
-   `drizzle/0006_lead_replay_alerts.sql` cria a tabela de alertas de replay.
+   `drizzle/0007_lead_replay_alerts.sql` cria a tabela de alertas de replay.
    Sem ela, o intake e o webhook continuam funcionando (o alerta vai só na
-   resposta), mas os alertas não ficam gravados. Atenção à numeração: já
-   existem arquivos `0005_*` de outras frentes no mesmo repositório; conferir
-   a sequência no momento do deploy e gerar a entrada correspondente no
-   `drizzle/meta/_journal.json` (`drizzle-kit generate`) se ainda não existir.
+   resposta), mas os alertas não ficam gravados. Numeração consolidada
+   (2026-12-12): `0005_auth_audit_events`, `0006_issued_at_proposal_shares`,
+   `0007_lead_replay_alerts`, com as 3 entradas já presentes no
+   `drizzle/meta/_journal.json` (idx 5, 6, 7) — nada a gerar no deploy.
 2. **Configurar o segredo novo** `COOPSUN_HASH_SECRET` como secret do Worker
    (valor longo e aleatório, mínimo 24 caracteres, gerado e guardado fora do
    código). Sem ele, os hashes ficam no legado — o deploy funciona, mas o

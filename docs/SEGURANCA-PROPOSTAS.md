@@ -2,7 +2,7 @@
 
 Correções da auditoria de segurança da plataforma CoopSun (2026-12-12),
 branch `fix/medias-proposta-2026-12-12`. Nada aqui foi mesclado nem publicado;
-a migration `drizzle/0005_issued_at_proposal_shares.sql` precisa ser aplicada
+a migration `drizzle/0006_issued_at_proposal_shares.sql` precisa ser aplicada
 antes do deploy (ver "Deploy" no fim).
 
 ## Achado 12 — Proposta pública serializa mais do que exibe (C1)
@@ -75,7 +75,7 @@ para links novos.
 
 **Correção:**
 
-- Nova coluna `proposal_shares.issued_at` (migration `0005`; linhas antigas
+- Nova coluna `proposal_shares.issued_at` (migration `0006`; linhas antigas
   herdam `created_at`). Fixada na criação, na regeneração e na reativação;
   **aberturas nunca a atualizam** — o registro de abertura não toca mais
   `updated_at` do link.
@@ -142,7 +142,7 @@ exige versionamento do payload e fica para um lote próprio.
 
 1. Aplicar a migration antes de publicar o Worker (ordem obrigatória):
    `wrangler d1 migrations apply coopsun-solar --remote` (o arquivo é
-   `drizzle/0005_issued_at_proposal_shares.sql`). Sem ela, a criação de
+   `drizzle/0006_issued_at_proposal_shares.sql`). Sem ela, a criação de
    link falha (coluna inexistente) — o erro é visível no painel, e nenhum
    link antigo é afetado, porque a leitura usa `issued_at ?? created_at`.
    Confirmar no primeiro deploy que `issued_at` é preenchido no D1 real
