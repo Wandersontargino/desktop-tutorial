@@ -1,4 +1,5 @@
 import {calculate,type SolarInput} from './solar.ts';
+import {purgeReviewedBillText} from './bill-retention.ts';
 import {profileFromProject,fullDocument,normalizeUnit,type ClientProfile} from './client-project.ts';
 type Stored={id:string;owner_id:string;kind:string;payload:string;revision:number;created_at:string;updated_at:string};
 type Statement={bind(...values:unknown[]):Statement;first<T=Record<string,unknown>>():Promise<T|null>;all<T=Record<string,unknown>>():Promise<{results:T[]}>};
@@ -22,7 +23,7 @@ export async function createClientAndProject(db:ImportDB,owner:string,requestId:
  const clientId=existing?.id||`client_${(await digest(`${owner}|${identity}`)).slice(0,40)}`;
  const count=await db.prepare('SELECT COUNT(*) AS count FROM solar_records WHERE owner_id=?').bind(owner).first<{count:number}>();
  if((count?.count||0)+(existing?1:2)>5000)throw new ImportFailure('Limite de registros atingido. Exporte e organize sua base.',400);
- const now=new Date().toISOString(),proposal={...input,clientId,status:'Rascunho'};
+ const now=new Date().toISOString(),proposal=purgeReviewedBillText({...input,clientId,status:'Rascunho'});
  calculate(proposal);
  const statements=[db.prepare('INSERT INTO solar_records (id,owner_id,kind,payload,revision,created_at,updated_at) VALUES (?,?,?,?,1,?,?) ON CONFLICT(id) DO NOTHING').bind(clientId,owner,'client',JSON.stringify(profile),now,now),
   db.prepare("INSERT INTO solar_records (id,owner_id,kind,payload,revision,created_at,updated_at) SELECT ?,?,'proposal',?,1,?,? WHERE EXISTS(SELECT 1 FROM solar_records WHERE id=? AND owner_id=? AND kind='client' AND (?='' OR COALESCE(json_extract(payload,'$.identityDocument'),'') IN ('',?)))").bind(proposalId,owner,JSON.stringify(proposal),now,now,clientId,owner,document,document)];

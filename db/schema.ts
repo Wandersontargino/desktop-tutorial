@@ -21,6 +21,9 @@ export const proposalShares = sqliteTable('proposal_shares', {
  tokenHash:text('token_hash').notNull(),enabled:integer('enabled').notNull().default(1),
  expiresAt:text('expires_at'),viewCount:integer('view_count').notNull().default(0),lastViewedAt:text('last_viewed_at'),
  createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull(),
+ // Data de emissão imutável do link (achado 14): fixada na criação/regeneração/
+ // reativação; aberturas nunca a atualizam. Linhas antigas herdam created_at.
+ issuedAt:text('issued_at'),
 },t=>[uniqueIndex('proposal_shares_token_hash').on(t.tokenHash),uniqueIndex('proposal_shares_owner_proposal').on(t.ownerId,t.proposalId)]);
 
 // Registro de cada abertura do link público (sem dados pessoais do visitante).
@@ -44,6 +47,17 @@ export const intakeAttempts = sqliteTable('intake_attempts', {
  id:text('id').primaryKey(),ipHash:text('ip_hash').notNull(),success:integer('success').notNull().default(0),
  attemptedAt:text('attempted_at').notNull(),
 },t=>[index('intake_attempts_ip_time').on(t.ipHash,t.attemptedAt)]);
+
+// Alertas de replay divergente do intake (achado 9 da auditoria de 2026-12-12):
+// o mesmo externalId chegou com dados diferentes (outro cliente/valor) — sinal
+// de pré-registro ou reenvio errado. O lead original não é descartado em
+// silêncio: o replay devolve replayDivergent:true e o alerta fica aqui para
+// conferência do dono. Retenção de 90 dias (lib/retention.ts).
+export const leadReplayAlerts = sqliteTable('lead_replay_alerts', {
+ id:text('id').primaryKey(),ownerId:text('owner_id').notNull(),externalId:text('external_id').notNull(),
+ source:text('source').notNull(),expectedSummary:text('expected_summary').notNull(),
+ receivedSummary:text('received_summary').notNull(),createdAt:text('created_at').notNull(),
+},t=>[index('lead_replay_alerts_owner_created').on(t.ownerId,t.createdAt)]);
 
 // WhatsApp Cloud API (integração pronta para ligar; flag WHATSAPP_API_ENABLED).
 // whatsapp_events guarda só metadados (hash do wa_id, nunca número em claro
@@ -92,3 +106,15 @@ export const authIpAttempts = sqliteTable('auth_ip_attempts', {
  windowStart:integer('window_start').notNull(),lockedUntil:integer('locked_until').notNull().default(0),
  updatedAt:integer('updated_at').notNull(),
 },t=>[index('auth_ip_attempts_updated_at').on(t.updatedAt)]);
+
+// Eventos de segurança do acesso do dono (achados 5 e 7, auditoria
+// 2026-12-12): bloqueio por tentativas, desbloqueio de emergência,
+// recuperação por bootstrap, troca de credencial e revogação de sessões.
+// Só o tipo do evento, uma descrição genérica e o hash do IP (nunca IP em
+// claro, PIN, segredo ou dado de cliente). Retenção de 90 dias, expurgada
+// na gravação. O dono vê os eventos recentes em Configurações.
+export const authAuditEvents = sqliteTable('auth_audit_events', {
+ id:text('id').primaryKey(),ownerId:text('owner_id').notNull(),
+ kind:text('kind').notNull(),detail:text('detail').notNull(),
+ ipHash:text('ip_hash'),createdAt:text('created_at').notNull(),
+},t=>[index('auth_audit_events_owner_created').on(t.ownerId,t.createdAt)]);

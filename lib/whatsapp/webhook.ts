@@ -8,14 +8,20 @@
 // - Conversa comercial com a flag ligada: saudação BANT aprovada no primeiro
 //   contato e registro de lead quando nome, cidade e valor da conta chegam.
 //   O texto bruto das mensagens nunca é gravado; só os dados extraídos.
+// - Conversa comercial expira após 24h sem interação comercial e aceita
+//   opt-out ("pare/sair/cancelar"): expirada ou com opt-out, a mensagem é
+//   reclassificada do zero e só uma nova intenção comercial reabre.
+// - Palavras genéricas ("conta", "ar", "sol", "hora") só valem como mensagem
+//   isolada de campanha, não dentro de frases pessoais (ver filter.ts).
 //
 // Idempotência: a Meta reenvia webhooks; cada evento é deduplicado pelo id da
 // mensagem (wamid) e o lead pelo externalId 'whatsapp:<wamid>'.
 import type {ImportDB} from '../bill-import-server.ts';
 import {createLead} from '../lead-intake-server.ts';
 import type {LeadInput} from '../lead-intake.ts';
+import {purgeExpiredData} from '../retention.ts';
 import {FIRST_REPLY_TEXT,type WhatsAppConfig} from './config.ts';
-import {classifyMessage} from './filter.ts';
+import {classifyMessage,isBareOptOutWord,isOptOutMessage} from './filter.ts';
 import {extractLeadData,parseWebhookPayload,type ParsedEvent} from './messages.ts';
 import {sendText,type SendResult} from './send.ts';
 import {hashWaId,sha256Hex,verifySignature,verifyWebhookSubscription} from './signature.ts';
@@ -25,10 +31,21 @@ export type WebhookDeps={
  createLeadFn?:(db:ImportDB,ownerId:string,lead:LeadInput)=>Promise<{leadId:string;clientId:string;proposalId:string;replayed:boolean}>;
  now?:()=>Date;
 };
+// Achado 10 da auditoria de 2026-12-12: a conversa comercial expira após
+// 24h sem interação comercial (COMMERCIAL_WINDOW_MS) e "pare/sair/cancelar"
+// registra opt-out (state='optout'), que só uma nova palavra de campanha
+// reabre. Sem isso, toda mensagem futura era tratada como comercial para
+// sempre e palavras genéricas capturavam conversa pessoal (ver filter.ts).
+export const COMMERCIAL_WINDOW_MS=24*60*60*1000;
+const isConversationActive=(conversation:{state:string;last_seen_at:string}|null,nowMs:number)=>{
+ if(!conversation||conversation.state==='optout')return false;
+ const lastSeen=Date.parse(conversation.last_seen_at);
+ return Number.isFinite(lastSeen)&&nowMs-lastSeen<COMMERCIAL_WINDOW_MS;
+};
 export type WebhookSummary={received:number;duplicates:number;ignored:number;commercial:number;greetingsSent:number;leadsCreated:number;statuses:number;skipped:number};
 const emptySummary=():WebhookSummary=>({received:0,duplicates:0,ignored:0,commercial:0,greetingsSent:0,leadsCreated:0,statuses:0,skipped:0});
 
-type ConversationRow={wa_id:string;state:string;greeted_at:string|null;lead_id:string|null;collected_name:string|null;collected_city:string|null;collected_bill_value:number|null;collected_home_ownership:string|null};
+type ConversationRow={wa_id:string;state:string;greeted_at:string|null;lead_id:string|null;collected_name:string|null;collected_city:string|null;collected_bill_value:number|null;collected_home_ownership:string|null;last_seen_at:string};
 async function eventExists(db:ImportDB,dedupeKey:string){
  const row=await db.prepare('SELECT id FROM whatsapp_events WHERE wamid=?').bind(dedupeKey).first<{id:string}>();
  return !!row;
@@ -41,7 +58,7 @@ async function recordEvent(db:ImportDB,event:ParsedEvent,dedupeKey:string,waIdHa
  }catch{/* registro de auditoria nunca derruba o webhook */}
 }
 async function getConversation(db:ImportDB,waId:string){
- return db.prepare('SELECT wa_id,state,greeted_at,lead_id,collected_name,collected_city,collected_bill_value,collected_home_ownership FROM whatsapp_conversations WHERE wa_id=?').bind(waId).first<ConversationRow>();
+ return db.prepare('SELECT wa_id,state,greeted_at,lead_id,collected_name,collected_city,collected_bill_value,collected_home_ownership,last_seen_at FROM whatsapp_conversations WHERE wa_id=?').bind(waId).first<ConversationRow>();
 }
 async function recordOutbound(db:ImportDB,waId:string,result:SendResult,createdAt:string){
  try{
@@ -52,15 +69,38 @@ async function recordOutbound(db:ImportDB,waId:string,result:SendResult,createdA
 
 async function processMessage(db:ImportDB,config:WhatsAppConfig,event:ParsedEvent,deps:Required<WebhookDeps>,summary:WebhookSummary){
  const receivedAt=deps.now().toISOString();
- const waIdHash=await hashWaId(event.waId);
+ const waIdHash=await hashWaId(event.waId,config.hashSecret);
  if(await eventExists(db,event.messageId)){summary.duplicates++;return;}
  const conversation=event.waId?await getConversation(db,event.waId):null;
- // Conversa comercial já aberta continua comercial: as respostas ao BANT
- // (nome, cidade, valor) nem sempre trazem palavra-chave.
- const classification=conversation?{commercial:true,reason:'conversa comercial em andamento'}:classifyMessage({text:event.text,hasReferral:event.hasReferral,isButtonReply:event.isButtonReply});
+ // Opt-out tem prioridade sobre o atalho da conversa aberta: "PARE" no meio
+ // do BANT encerra o tratamento comercial. Com conversa existente, qualquer
+ // forma de opt-out vale; sem conversa, só a palavra isolada registra.
+ if(isOptOutMessage(event.text)&&(conversation||isBareOptOutWord(event.text))){
+  const now=receivedAt;
+  try{
+   if(conversation){
+    await db.prepare("UPDATE whatsapp_conversations SET state='optout',updated_at=? WHERE wa_id=?").bind(now,event.waId).all();
+   }else{
+    await db.prepare("INSERT INTO whatsapp_conversations (wa_id,wa_id_hash,state,greeted_at,lead_id,client_id,proposal_id,collected_name,collected_city,collected_bill_value,collected_home_ownership,first_seen_at,last_seen_at,updated_at) VALUES (?,?, 'optout',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,?,?,?) ON CONFLICT(wa_id) DO NOTHING")
+     .bind(event.waId,waIdHash,now,now,now).all();
+   }
+  }catch{/* o evento abaixo registra o pedido mesmo se a conversa falhar */}
+  await recordEvent(db,event,event.messageId,waIdHash,'optout_registrado','opt-out do contato',receivedAt);
+  summary.ignored++;return;
+ }
+ // Conversa comercial já aberta e dentro da janela de 24h continua comercial:
+ // as respostas ao BANT (nome, cidade, valor) nem sempre trazem palavra-chave.
+ // Expirada ou com opt-out, a mensagem é reclassificada do zero — e só uma
+ // nova intenção comercial reabre (o opt-out limpa a saudação, mas mantém os
+ // dados já coletados).
+ const active=isConversationActive(conversation,deps.now().getTime());
+ const classification=active?{commercial:true,reason:'conversa comercial em andamento'}:classifyMessage({text:event.text,hasReferral:event.hasReferral,isButtonReply:event.isButtonReply});
  if(!classification.commercial){
   await recordEvent(db,event,event.messageId,waIdHash,'ignorado_pessoal',classification.reason,receivedAt);
   summary.ignored++;return;
+ }
+ if(conversation?.state==='optout'){
+  await db.prepare("UPDATE whatsapp_conversations SET state='aguardando_dados',greeted_at=NULL,updated_at=? WHERE wa_id=?").bind(receivedAt,event.waId).all();
  }
  summary.commercial++;
  if(!config.enabled){
@@ -130,6 +170,9 @@ export async function processWebhookPayload(db:ImportDB,config:WhatsAppConfig,bo
  const summary=emptySummary();
  const events=parseWebhookPayload(body);
  summary.received=events.length;
+ // Expurgo oportunista de metadados (retenção de 90 dias, achados 8 e 11):
+ // melhor-esforço, nunca derruba o webhook.
+ try{await purgeExpiredData(db,resolved.now());}catch{/* expurgo não bloqueia o atendimento */}
  for(const event of events){
   if(!event.messageId||!event.waId){summary.skipped++;continue;}
   if(event.kind==='status'){

@@ -36,12 +36,27 @@ npx wrangler d1 migrations apply coopsun-solar --remote
 ```sh
 npx wrangler secret put COOPSUN_LEAD_INTAKE_TOKEN --config dist/server/wrangler.json
 npx wrangler secret put COOPSUN_SETUP_SECRET --config dist/server/wrangler.json
+npx wrangler secret put COOPSUN_HASH_SECRET --config dist/server/wrangler.json
+npx wrangler secret put COOPSUN_LEAD_INTAKE_TOKEN_SIMULADOR --config dist/server/wrangler.json
+npx wrangler secret put COOPSUN_LEAD_INTAKE_TOKEN_QUIZ --config dist/server/wrangler.json
+npx wrangler secret put COOPSUN_LEAD_INTAKE_TOKEN_DIRECT --config dist/server/wrangler.json
+npx wrangler secret put COOPSUN_LEAD_INTAKE_TOKEN_MANUAL --config dist/server/wrangler.json
 ```
 
 O `COOPSUN_SETUP_SECRET` (segredo longo e aleatório, mínimo 24 caracteres)
 é a prova forte exigida no primeiro acesso para definir a credencial do
 dono. Sem ele, o primeiro acesso fica fechado. Ver
 [SEGURANCA-AUTENTICACAO.md](SEGURANCA-AUTENTICACAO.md).
+
+O `COOPSUN_HASH_SECRET` (mínimo 24 caracteres) é o segredo do HMAC dos
+hashes de telefone/IP do intake e do WhatsApp (achado 11 da auditoria de
+2026-12-12). Sem ele, os hashes caem para o legado sem sal — o deploy
+funciona, mas o achado não fecha. Os tokens por origem do intake
+(`..._SIMULADOR`, `..._QUIZ`, `..._DIRECT`, `..._MANUAL`) vinculam cada
+token à sua origem (achado 9); sem eles, só o token legado vale. Antes de
+publicar, aplique também a migration `drizzle/0007_lead_replay_alerts.sql`
+(tabela de alertas de replay divergente). Ver
+[SEGURANCA-INTAKE-WHATSAPP.md](SEGURANCA-INTAKE-WHATSAPP.md).
 
 Cole o token de integração quando solicitado. Ele nunca vai para o código,
 para o Git ou para variáveis em texto puro do `wrangler.jsonc`.
@@ -85,6 +100,16 @@ ligado depois em Workers → Settings → Domains & Routes).
 Alternativa: configurar o secret `COOPSUN_ADMIN_PIN_BOOTSTRAP` (JSON com
 `salt`, `hash`, `id` e `ownerEmail` — nunca o PIN em texto puro) antes do
 primeiro acesso; o gate é criado a partir dele.
+
+Bloqueio e recuperação (achados 5 e 7): cinco tentativas incorretas
+dentro de 15 minutos bloqueiam novas tentativas por 15 minutos; falhas
+esparsas não somam. Se o bloqueio impedir o login, a tela de login tem
+"Desbloqueio de emergência" (com o `COOPSUN_SETUP_SECRET`, sem criar
+sessão). Se perder o PIN, "Recuperar acesso com bootstrap" exige o
+segredo de configuração e um bootstrap com id novo; depois, troque o PIN
+em Configurações → "Sessões e alertas de acesso" (que também lista e
+encerra as sessões ativas) e remova a variável de bootstrap do ambiente.
+Ver [SEGURANCA-AUTENTICACAO.md](SEGURANCA-AUTENTICACAO.md).
 
 ## 5. Importar os dados do site antigo
 

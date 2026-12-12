@@ -7,7 +7,7 @@ import type {SolarInput} from '@/lib/solar';
 export const dynamic = 'force-dynamic';
 const headers = {'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'};
 type Stored = {id: string; owner_id: string; kind: string; payload: string; created_at: string; updated_at: string};
-type ShareRow = {token_hash: string; enabled: number; expires_at: string | null; updated_at: string};
+type ShareRow = {token_hash: string; enabled: number; expires_at: string | null; updated_at: string; issued_at: string | null};
 
 // Download do PDF da proposta (Integração 2). Somente o dono autenticado (com
 // PIN administrativo, como nas demais rotas do dono) baixa; proposta de outra
@@ -33,7 +33,7 @@ export async function GET(request: Request) {
 
     // Link público: só imprime se o token informado for o do link ativo.
     let publicUrl: string | null = null;
-    const share = await db.prepare('SELECT token_hash,enabled,expires_at,updated_at FROM proposal_shares WHERE owner_id=? AND proposal_id=?').bind(user.userId, proposalId).first<ShareRow>();
+    const share = await db.prepare('SELECT token_hash,enabled,expires_at,updated_at,issued_at FROM proposal_shares WHERE owner_id=? AND proposal_id=?').bind(user.userId, proposalId).first<ShareRow>();
     const requested = url.searchParams.get('publicUrl') ?? '';
     const tokenMatch = requested.match(/\/p\/([a-f0-9]{64})$/);
     if (share && share.enabled === 1 && !shareExpired(share.expires_at) && tokenMatch && isShareToken(tokenMatch[1])
@@ -47,7 +47,9 @@ export async function GET(request: Request) {
     const brand = {representative: String(raw.representative || ''), phone: String(raw.phone || ''), email: String(raw.email || '')};
 
     const code = `CS-${proposal.created_at.slice(0, 4)}-${proposal.id.replace(/^bill_/, '').replace(/-/g, '').slice(0, 8).toUpperCase()}`;
-    const bytes = await generateProposalPdf(publicProposalData(data), {publicUrl, code, brand});
+    // Emissão imutável (achado 14): a do link quando existe, senão a criação
+    // da proposta — nunca a data do download.
+    const bytes = await generateProposalPdf(publicProposalData(data), {publicUrl, code, brand, issuedAt: share?.issued_at ?? proposal.created_at});
     const shortId = proposal.id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toLowerCase();
     return new Response(new Uint8Array(bytes), {
       headers: {

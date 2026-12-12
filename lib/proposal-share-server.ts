@@ -1,12 +1,12 @@
-import {newShareToken,shareTokenHash,isShareToken,shareExpired,publicProposalData,shareBlockReason} from './proposal-share.ts';
+import {newShareToken,shareTokenHash,isShareToken,shareExpired,publicProposalData,shareBlockReason,DEFAULT_SHARE_EXPIRY_DAYS} from './proposal-share.ts';
 import type {ImportDB} from './bill-import-server.ts';
 import type {SolarInput} from './solar.ts';
 
 export class ShareFailure extends Error{status:number;constructor(message:string,status=400){super(message);this.status=status;}}
 type Stored={id:string;owner_id:string;kind:string;payload:string;revision:number;created_at:string;updated_at:string};
-export type ShareInfo={proposalId:string;enabled:boolean;expiresAt:string|null;viewCount:number;lastViewedAt:string|null;createdAt:string;updatedAt:string};
-type ShareRow={id:string;owner_id:string;proposal_id:string;token_hash:string;enabled:number;expires_at:string|null;view_count:number;last_viewed_at:string|null;created_at:string;updated_at:string};
-const expose=(r:ShareRow):ShareInfo=>({proposalId:r.proposal_id,enabled:r.enabled===1,expiresAt:r.expires_at,viewCount:r.view_count,lastViewedAt:r.last_viewed_at,createdAt:r.created_at,updatedAt:r.updated_at});
+export type ShareInfo={proposalId:string;enabled:boolean;expiresAt:string|null;viewCount:number;lastViewedAt:string|null;createdAt:string;updatedAt:string;issuedAt:string};
+type ShareRow={id:string;owner_id:string;proposal_id:string;token_hash:string;enabled:number;expires_at:string|null;view_count:number;last_viewed_at:string|null;created_at:string;updated_at:string;issued_at:string|null};
+const expose=(r:ShareRow):ShareInfo=>({proposalId:r.proposal_id,enabled:r.enabled===1,expiresAt:r.expires_at,viewCount:r.view_count,lastViewedAt:r.last_viewed_at,createdAt:r.created_at,updatedAt:r.updated_at,issuedAt:r.issued_at??r.created_at});
 async function requireProposal(db:ImportDB,owner:string,proposalId:string){
  const row=await db.prepare("SELECT * FROM solar_records WHERE id=? AND owner_id=? AND kind='proposal'").bind(proposalId,owner).first<Stored>();
  if(!row)throw new ShareFailure('Proposta não encontrada nesta conta.',404);
@@ -22,18 +22,26 @@ export async function listShares(db:ImportDB,owner:string):Promise<ShareInfo[]>{
 }
 // Cria ou regenera o link com upsert atômico. O token em claro só aparece nesta resposta;
 // regenerar invalida o anterior e reinicia os contadores de abertura do novo link.
+// Expiração padrão de 30 dias quando nenhum prazo é informado (achado 13);
+// links antigos sem expiração seguem válidos (decisão documentada em
+// docs/SEGURANCA-PROPOSTAS.md) — a expiração padrão vale para links novos.
 export async function createShare(db:ImportDB,owner:string,proposalId:string,expiresInDays:number|null){
  const proposal=await requireProposal(db,owner,proposalId);
  const blocked=shareBlockReason(JSON.parse(proposal.payload) as SolarInput);
  if(blocked)throw new ShareFailure(blocked,409);
  const token=newShareToken(),hash=await shareTokenHash(token),now=new Date(),nowIso=now.toISOString();
- const expiresAt=expiresInDays?new Date(now.getTime()+expiresInDays*24*60*60*1000).toISOString():null;
- await db.prepare(`INSERT INTO proposal_shares (id,owner_id,proposal_id,token_hash,enabled,expires_at,view_count,last_viewed_at,created_at,updated_at) VALUES (?,?,?,?,1,?,0,NULL,?,?)
-  ON CONFLICT(owner_id,proposal_id) DO UPDATE SET token_hash=excluded.token_hash,enabled=1,expires_at=excluded.expires_at,view_count=0,last_viewed_at=NULL,updated_at=excluded.updated_at`)
-  .bind(`share_${crypto.randomUUID()}`,owner,proposalId,hash,expiresAt,nowIso,nowIso).all();
+ const days=expiresInDays??DEFAULT_SHARE_EXPIRY_DAYS;
+ const expiresAt=new Date(now.getTime()+days*24*60*60*1000).toISOString();
+ await db.prepare(`INSERT INTO proposal_shares (id,owner_id,proposal_id,token_hash,enabled,expires_at,view_count,last_viewed_at,created_at,updated_at,issued_at) VALUES (?,?,?,?,1,?,0,NULL,?,?,?)
+  ON CONFLICT(owner_id,proposal_id) DO UPDATE SET token_hash=excluded.token_hash,enabled=1,expires_at=excluded.expires_at,view_count=0,last_viewed_at=NULL,updated_at=excluded.updated_at,issued_at=excluded.issued_at`)
+  .bind(`share_${crypto.randomUUID()}`,owner,proposalId,hash,expiresAt,nowIso,nowIso,nowIso).all();
  const share=await getShare(db,owner,proposalId);
  return {token,share:share!};
 }
+// Ativa/desativa o link. Reativar GERA UM TOKEN NOVO (achado 13): cópias antigas
+// do link não voltam a valer; o novo link nasce com a expiração padrão de 30
+// dias e contadores zerados. Revogar mantém o token (já inválido enquanto
+// desativado) e preserva a data de emissão para auditoria.
 export async function setShareEnabled(db:ImportDB,owner:string,proposalId:string,enabled:boolean){
  const existing=await getShare(db,owner,proposalId);
  if(!existing)throw new ShareFailure('Esta proposta ainda não tem link público.',404);
@@ -41,15 +49,23 @@ export async function setShareEnabled(db:ImportDB,owner:string,proposalId:string
   const proposal=await requireProposal(db,owner,proposalId);
   const blocked=shareBlockReason(JSON.parse(proposal.payload) as SolarInput);
   if(blocked)throw new ShareFailure(blocked,409);
+  const token=newShareToken(),hash=await shareTokenHash(token),now=new Date(),nowIso=now.toISOString();
+  const expiresAt=new Date(now.getTime()+DEFAULT_SHARE_EXPIRY_DAYS*24*60*60*1000).toISOString();
+  await db.prepare('UPDATE proposal_shares SET token_hash=?,enabled=1,expires_at=?,view_count=0,last_viewed_at=NULL,updated_at=?,issued_at=? WHERE owner_id=? AND proposal_id=?').bind(hash,expiresAt,nowIso,nowIso,owner,proposalId).all();
+  return {share:(await getShare(db,owner,proposalId))!,token};
  }
- // Reativar limpa a expiração anterior para o link não nascer vencido.
- await db.prepare('UPDATE proposal_shares SET enabled=?,expires_at=CASE WHEN ?=1 THEN NULL ELSE expires_at END,updated_at=? WHERE owner_id=? AND proposal_id=?').bind(enabled?1:0,enabled?1:0,new Date().toISOString(),owner,proposalId).all();
- return (await getShare(db,owner,proposalId))!;
+ await db.prepare('UPDATE proposal_shares SET enabled=0,updated_at=? WHERE owner_id=? AND proposal_id=?').bind(new Date().toISOString(),owner,proposalId).all();
+ return {share:(await getShare(db,owner,proposalId))!,token:null};
 }
 const VIEW_DEDUP_MS=60*1000,VIEW_CAP=10000;
 // Resolve o link público e registra a abertura (melhor esforço: falha no registro não
 // derruba a página; aberturas repetidas em menos de 1 minuto contam uma vez).
 // Qualquer estado inválido retorna null sem distinguir o motivo.
+// A data de emissão é imutável (achado 14): issued_at é fixado na criação do
+// link e NUNCA atualizado por aberturas — o registro de abertura não toca
+// updated_at. proposalUpdatedAt expõe a versão do conteúdo (updated_at da
+// proposta) para a página pública; o snapshot completo do conteúdo segue como
+// pendência documentada (docs/SEGURANCA-PROPOSTAS.md).
 export async function resolveShare(db:ImportDB,token:string,now=new Date()){
  if(!isShareToken(token))return null;
  const hash=await shareTokenHash(token);
@@ -66,7 +82,7 @@ export async function resolveShare(db:ImportDB,token:string,now=new Date()){
   try{
    await db.batch([
     db.prepare('INSERT INTO proposal_views (id,share_id,proposal_id,viewed_at) VALUES (?,?,?,?)').bind(`view_${crypto.randomUUID()}`,share.id,share.proposal_id,viewedAt),
-    db.prepare('UPDATE proposal_shares SET view_count=view_count+1,last_viewed_at=?,updated_at=? WHERE id=?').bind(viewedAt,viewedAt,share.id),
+    db.prepare('UPDATE proposal_shares SET view_count=view_count+1,last_viewed_at=? WHERE id=?').bind(viewedAt,share.id),
    ]);
    viewCount=share.view_count+1;
   }catch{/* registro de abertura é complementar; a proposta continua acessível */}
@@ -75,5 +91,5 @@ export async function resolveShare(db:ImportDB,token:string,now=new Date()){
  // Somente a identidade pública da marca vai para a página; padrões comerciais internos ficam fora.
  const raw=settings?JSON.parse(settings.payload) as Record<string,unknown>:{};
  const brand={company:String(raw.company||'CoopSun Energy'),tagline:String(raw.tagline||''),representative:String(raw.representative||''),phone:String(raw.phone||''),email:String(raw.email||''),cnpj:String(raw.cnpj||'')};
- return {proposal:publicProposalData(data),proposalId:share.proposal_id,createdAt:proposal.created_at,issuedAt:share.updated_at,settings:brand,viewCount};
+ return {proposal:publicProposalData(data),proposalId:share.proposal_id,createdAt:proposal.created_at,issuedAt:share.issued_at??share.created_at,proposalUpdatedAt:proposal.updated_at,settings:brand,viewCount};
 }

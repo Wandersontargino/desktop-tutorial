@@ -4,6 +4,7 @@ import {records} from '@/db/schema';
 import {getSessionUser} from '@/lib/owner-session';
 import {inputSchema,settingsSchema,tariffSchema,quoteSchema,clientSchema,recordSchema} from '@/lib/validation';
 import {calculate} from '@/lib/solar';
+import {purgeReviewedBillText} from '@/lib/bill-retention';
 import {hasAdminAccess} from '@/lib/owner-session';
 import {publicRecord,ADMIN_KIND} from '@/lib/admin-privacy';
 import {reconcileCrm,effectiveStage} from '@/lib/crm';
@@ -28,7 +29,9 @@ export async function POST(request:Request){
   const {id,kind,revision,data}=parsed.data,schema={proposal:inputSchema,settings:settingsSchema,tariff:tariffSchema,quote:quoteSchema,client:clientSchema}[kind],checked=schema.safeParse(data);
   if(!checked.success)return Response.json({error:checked.error.issues.map(i=>`${i.path.join('.')}: ${i.message}`).join(' • ')},{status:400,headers});
   // Funil CRM: status e etapa são reconciliados no servidor; registros antigos sem etapa derivam do status.
-  const payload=kind==='proposal'?reconcileCrm(checked.data as Parameters<typeof calculate>[0]):checked.data;
+  // Achado 15: proposta conferida grava sem o texto integral da fatura.
+  const reconciled=kind==='proposal'?reconcileCrm(checked.data as Parameters<typeof calculate>[0]):checked.data;
+  const payload=kind==='proposal'?purgeReviewedBillText(reconciled as Parameters<typeof calculate>[0]):reconciled;
   const db=getDb(),[existing]=await db.select().from(records).where(eq(records.id,id)).limit(1);
   if(existing&&(existing.ownerId!==user.userId||existing.kind!==kind))return Response.json({error:'Registro indisponível.'},{status:404,headers});
   if((existing?.revision||0)!==revision)return Response.json({error:'Este registro foi atualizado em outro aparelho. Recarregue antes de salvar.'},{status:409,headers});
