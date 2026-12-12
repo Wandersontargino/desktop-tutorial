@@ -11,12 +11,43 @@ const ROOT_FILES=new Set(['README.md','CLAUDE.md','AGENTS.md','ABRIR_COOPSUN_COM
 const SOURCE_DIRECTORIES=/^(app|components|db|drizzle|docs|hooks|lib|scripts|tests|vendor|worker)\//;
 const SOURCE_EXTENSION=/\.(?:[cm]?js|[cm]?ts|tsx|jsx|css|json|md|ya?ml|sql|txt|cmd|sh|LICENSE)$/i;
 const SENSITIVE_PARTS=/(?:^|\/)(?:\.env[^/]*|\.dev\.vars[^/]*|\.git|\.wrangler|\.sites-runtime|node_modules|uploads?|backups?|tmp|outputs|work)(?:\/|$)/i;
-const PRIVATE_KEY=/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|\bgh[pousr]_[A-Za-z0-9]{20,}|\bnvapi-[A-Za-z0-9_-]{20,}/;
+// Arquivo de credencial por extensão: nunca entra no pacote, mesmo versionado.
+const PRIVATE_FILE=/\.(?:pem|key|p12|pfx|kdbx|ovpn)$/i;
+// Varredura de segredos (achado 17 da auditoria 2026-12-12): a versão anterior
+// só cobria chave privada e dois formatos de token. Qualquer detecção FALHA
+// o empacotamento (e o build) — nunca empacota em silêncio.
+// Cada padrão exige limites de palavra, para não confundir base64 de assets
+// (ex.: fontes/PDF embutidos) com credencial.
+const SECRET_PATTERNS=[
+  {label:'chave privada',pattern:/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/},
+  {label:'token GitHub',pattern:/\bgh[pousr]_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b/},
+  {label:'chave NVIDIA',pattern:/\bnvapi-[A-Za-z0-9_-]{20,}\b/},
+  {label:'chave OpenAI',pattern:/\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b/},
+  {label:'chave AWS',pattern:/\bAKIA[0-9A-Z]{16}\b/},
+  {label:'chave Stripe',pattern:/\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b/},
+  {label:'token Slack',pattern:/\bxox[baprs]-[A-Za-z0-9-]{10,}\b/},
+  {label:'token JWT',pattern:/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/},
+];
+// Credencial em atribuição (api_key, token, secret, password...): só conta
+// quando o valor citado não é um marcador óbvio de exemplo. Valores de
+// teste/fixture usam marcadores como 'test', 'fake' ou 'synthetic'.
+const CREDENTIAL_ASSIGNMENT=/(?:api[_-]?key|api[_-]?token|access[_-]?token|client[_-]?secret|auth[_-]?token|password|passwd)\s*[:=]\s*["']([^"']{8,})["']/gi;
+const PLACEHOLDER_VALUE=/test|fake|synthetic|example|placeholder|changeme|demo|sample|dummy|mock|your[-_ ]|xxx|todo|invalid/i;
+
+export function findSecret(text) {
+  for(const {label,pattern} of SECRET_PATTERNS)if(pattern.test(text))return label;
+  CREDENTIAL_ASSIGNMENT.lastIndex=0;
+  let match;
+  while((match=CREDENTIAL_ASSIGNMENT.exec(text))!==null){
+    if(!PLACEHOLDER_VALUE.test(match[1]))return 'credencial em atribuição';
+  }
+  return null;
+}
 const MAX_SOURCE_BYTES=12_000_000;
 
 export function allowedWorkspacePath(name) {
   if(!name||name.includes('\\')||path.posix.isAbsolute(name)||name.split('/').some(p=>p==='..'||p.includes(':')))return false;
-  if(SENSITIVE_PARTS.test(name)||name==='lib/generated/claude-workspace.ts')return false;
+  if(SENSITIVE_PARTS.test(name)||PRIVATE_FILE.test(name)||name==='lib/generated/claude-workspace.ts')return false;
   if(name==='.openai/hosting.json'||name==='.github/workflows/ci.yml'||name==='public/favicon.svg')return true;
   return ROOT_FILES.has(name)||SOURCE_DIRECTORIES.test(name)&&SOURCE_EXTENSION.test(name);
 }
@@ -35,15 +66,28 @@ function portableFiles(root) {
 }
 
 export function collectWorkspaceFiles(root) {
+  // Achado 17: o pacote contém SÓ arquivos versionados (git ls-files
+  // --cached). Arquivos não versionados — rascunhos, chaves geradas
+  // localmente, dumps — nunca entram no ZIP. Se o git não responder e
+  // houver um .git, falha fechado em vez de varrer o disco por conta
+  // própria: sem o git não há como saber o que é versionado. Sem .git
+  // (árvore entregue sem controle de versão), usa a árvore presente,
+  // ainda filtrada por allowedWorkspacePath e pela varredura de segredos.
   let names;
-  try{names=execFileSync('git',['ls-files','--cached','--others','--exclude-standard','-z'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']}).split('\0').filter(Boolean);}
-  catch{names=portableFiles(root);}
+  const hasGitDir=fs.existsSync(path.join(root,'.git'));
+  try{
+    names=execFileSync('git',['ls-files','--cached','-z'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']}).split('\0').filter(Boolean);
+  }catch(error){
+    if(hasGitDir)throw new Error('Não foi possível listar os arquivos versionados (git ls-files falhou); pacote não gerado.');
+    names=portableFiles(root);
+  }
   const files=[];let total=0;
   for(const name of [...new Set(names)].filter(allowedWorkspacePath).sort()){
     const filename=path.join(root,name),stat=fs.lstatSync(filename);
     if(!stat.isFile())throw new Error('Arquivo não regular no pacote: '+name);
     const bytes=fs.readFileSync(filename),text=bytes.toString('utf8');
-    if(PRIVATE_KEY.test(text))throw new Error('Possível credencial no código: '+name);
+    const secret=findSecret(text);
+    if(secret)throw new Error('Possível credencial no código ('+secret+'): '+name);
     if((total+=bytes.length)>MAX_SOURCE_BYTES)throw new Error('Pacote de código excede o limite de tamanho.');
     files.push({name:'CoopSun/'+name,bytes});
   }
