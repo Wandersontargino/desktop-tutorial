@@ -86,6 +86,16 @@ Alternativa: configurar o secret `COOPSUN_ADMIN_PIN_BOOTSTRAP` (JSON com
 `salt`, `hash`, `id` e `ownerEmail` — nunca o PIN em texto puro) antes do
 primeiro acesso; o gate é criado a partir dele.
 
+Bloqueio e recuperação (achados 5 e 7): cinco tentativas incorretas
+dentro de 15 minutos bloqueiam novas tentativas por 15 minutos; falhas
+esparsas não somam. Se o bloqueio impedir o login, a tela de login tem
+"Desbloqueio de emergência" (com o `COOPSUN_SETUP_SECRET`, sem criar
+sessão). Se perder o PIN, "Recuperar acesso com bootstrap" exige o
+segredo de configuração e um bootstrap com id novo; depois, troque o PIN
+em Configurações → "Sessões e alertas de acesso" (que também lista e
+encerra as sessões ativas) e remova a variável de bootstrap do ambiente.
+Ver [SEGURANCA-AUTENTICACAO.md](
+
 ## 5. Importar os dados do site antigo
 
 1. No site antigo (ChatGPT), exporte o backup JSON em

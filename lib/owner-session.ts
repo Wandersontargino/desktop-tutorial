@@ -1,18 +1,26 @@
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { env } from 'cloudflare:workers';
 import { getDb } from '@/db';
-import { records } from '@/db/schema';
+import { authAuditEvents, records } from '@/db/schema';
 import { ADMIN_KIND } from './admin-privacy';
-import { equalHashes, tokenHash } from './admin-pin';
+import { equalHashes, secretMatches, tokenHash } from './admin-pin';
 import { parsePinBootstrap } from './admin-bootstrap';
 import {
   attemptLogin,
   attemptUnlock,
   changeCredential,
+  emergencyUnlock,
+  listSessions,
+  recoverCredential,
+  revokeSessions,
   setupCredential,
   type AuthDb,
   type AuthResult,
   type ChangeResult,
+  type EmergencyResult,
+  type RecoverResult,
+  type RevokeSessionsMode,
+  type SessionView,
   type UnlockResult,
 } from './owner-login';
 import {
@@ -28,6 +36,8 @@ import {
   parseCookieToken,
   removeSession,
   sessionActive,
+  type AuthAuditEvent,
+  type AuthAuditKind,
   type AuthStatus,
   type OwnerConfig,
   type OwnerGate,
@@ -35,7 +45,7 @@ import {
 } from './owner-auth';
 
 export { ADMIN_COOKIE, ADMIN_SESSION_MS, SESSION_COOKIE, SESSION_MS, clientIpFromHeaders };
-export type { AuthResult, ChangeResult, OwnerGate, OwnerUser, UnlockResult };
+export type { AuthResult, ChangeResult, EmergencyResult, OwnerGate, OwnerUser, RecoverResult, RevokeSessionsMode, UnlockResult };
 
 export function ownerConfig(): OwnerConfig {
   return ownerConfigFromEnv(env as unknown as Record<string, unknown>);
@@ -68,15 +78,21 @@ export async function writeGate(row: GateRow, gate: OwnerGate): Promise<boolean>
 }
 
 // Bootstrap opcional: se COOPSUN_ADMIN_PIN_BOOTSTRAP (salt/hash, nunca o PIN)
-// estiver configurado para o e-mail do dono, o gate é criado a partir dele.
+// estiver configurado para o e-mail do dono, o gate é criado a partir dele
+// — SÓ quando ainda não existe gate (achado 7). Um gate existente nunca é
+// substituído por uma leitura: a recuperação de um acesso existente acontece
+// apenas pela rota explícita /api/auth/recover, com a prova do segredo de
+// configuração e um id de bootstrap novo. GET de status, página de login,
+// login, desbloqueio e troca não disparam reset nenhum.
 export async function initializeOwnerGate(): Promise<GateRow | null> {
   const config = ownerConfig();
+  const row = await readGate();
+  if (row) return row;
   const bootstrap = parsePinBootstrap(
     (env as unknown as Record<string, unknown>).COOPSUN_ADMIN_PIN_BOOTSTRAP,
     config.ownerEmail,
   );
-  const row = await readGate();
-  if (!bootstrap || row?.gate.bootstrapId === bootstrap.id) return row;
+  if (!bootstrap) return null;
   const gate: OwnerGate = {
     salt: bootstrap.salt,
     hash: bootstrap.hash,
@@ -87,15 +103,11 @@ export async function initializeOwnerGate(): Promise<GateRow | null> {
     sessions: [],
     loginSessions: [],
   };
-  if (row) {
-    if (!(await writeGate(row, gate))) throw new Error('Concurrent PIN configuration');
-  } else {
-    const now = new Date().toISOString();
-    await getDb()
-      .insert(records)
-      .values({ id: `admin_${config.ownerId}`, ownerId: config.ownerId, kind: ADMIN_KIND, payload: JSON.stringify(gate), revision: 1, createdAt: now, updatedAt: now })
-      .onConflictDoNothing();
-  }
+  const now = new Date().toISOString();
+  await getDb()
+    .insert(records)
+    .values({ id: `admin_${config.ownerId}`, ownerId: config.ownerId, kind: ADMIN_KIND, payload: JSON.stringify(gate), revision: 1, createdAt: now, updatedAt: now })
+    .onConflictDoNothing();
   return readGate();
 }
 
@@ -216,4 +228,82 @@ export async function ownerAuthStatus(request: Request): Promise<AuthStatus> {
 // Status público: sem sessão, não revela configured nem lockedUntil.
 export async function publicOwnerAuthStatus(request: Request) {
   return authStatusForClient(await ownerAuthStatus(request));
+}
+
+// Desbloqueio de emergência (achado 5): libera o bloqueio global com o
+// segredo de configuração, sem criar sessão. Ver lib/owner-login.ts.
+export async function emergencyUnlockOwner(setupSecret: unknown, ip: string): Promise<EmergencyResult> {
+  return emergencyUnlock(authDb(), ownerConfig(), ADMIN_KIND, {
+    setupSecret,
+    expectedSetupSecret: (env as unknown as Record<string, unknown>).COOPSUN_SETUP_SECRET,
+    ip,
+  });
+}
+
+// Recuperação por bootstrap (achado 7): caminho explícito, com prova do
+// segredo de configuração e id de bootstrap novo. Sem bootstrap configurado
+// a resposta é a mesma genérica — e o custo da conferência do segredo é
+// pago do mesmo jeito, para o tempo não entregar o motivo.
+export async function recoverOwnerPin(setupSecret: unknown, ip: string): Promise<RecoverResult> {
+  const config = ownerConfig();
+  const bootstrap = parsePinBootstrap(
+    (env as unknown as Record<string, unknown>).COOPSUN_ADMIN_PIN_BOOTSTRAP,
+    config.ownerEmail,
+  );
+  if (!bootstrap) {
+    await secretMatches(setupSecret, (env as unknown as Record<string, unknown>).COOPSUN_SETUP_SECRET);
+    return { ok: false, status: 403, error: 'Não foi possível recuperar o acesso.' };
+  }
+  return recoverCredential(authDb(), config, ADMIN_KIND, {
+    setupSecret,
+    expectedSetupSecret: (env as unknown as Record<string, unknown>).COOPSUN_SETUP_SECRET,
+    bootstrap,
+    ip,
+  });
+}
+
+// Sessões de login ativas do dono (achado 6), para a tela de sessões em
+// Configurações: id opaco, quando nasceu, quando expira e qual é a deste
+// navegador. O hash do token nunca sai do servidor.
+export type OwnerSessionView = SessionView;
+export async function listOwnerSessions(request: Request): Promise<OwnerSessionView[]> {
+  return listSessions(authDb(), ownerConfig(), ADMIN_KIND, {
+    currentLoginHash: await tokenHash(cookieToken(request, SESSION_COOKIE)),
+  });
+}
+
+// Encerra sessões de login (achado 6): 'all' derruba todas (inclusive a
+// atual e os desbloqueios internos), 'others' mantém só a atual, 'one'
+// derruba uma sessão de login que não seja a atual, pelo id opaco.
+export async function revokeOwnerSessions(
+  request: Request,
+  mode: RevokeSessionsMode,
+  sessionId?: string,
+): Promise<{ ok: boolean; revoked: number }> {
+  return revokeSessions(authDb(), ownerConfig(), ADMIN_KIND, {
+    mode,
+    currentLoginHash: await tokenHash(cookieToken(request, SESSION_COOKIE)),
+    currentAdminHash: await tokenHash(cookieToken(request, ADMIN_COOKIE)),
+    sessionId,
+    ip: clientIpFromHeaders(request.headers),
+  });
+}
+
+// Eventos recentes de segurança do acesso (achados 5 e 7), para o alerta ao
+// dono em Configurações. Sem IP em claro, sem segredo, sem dado de cliente.
+export async function listSecurityEvents(limit = 20): Promise<AuthAuditEvent[]> {
+  const { ownerId } = ownerConfig();
+  const rows = await getDb()
+    .select()
+    .from(authAuditEvents)
+    .where(eq(authAuditEvents.ownerId, ownerId))
+    .orderBy(desc(authAuditEvents.createdAt))
+    .limit(limit);
+  return rows.map((r) => ({
+    id: r.id,
+    kind: r.kind as AuthAuditKind,
+    detail: r.detail,
+    ipHash: r.ipHash,
+    createdAt: r.createdAt,
+  }));
 }

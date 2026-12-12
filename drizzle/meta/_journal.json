@@ -36,6 +36,13 @@
       "when": 1797000000000,
       "tag": "0004_auth_ip_attempts",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797076626548,
+      "tag": "0005_auth_audit_events",
+      "breakpoints": true
     }
   ]
 }
