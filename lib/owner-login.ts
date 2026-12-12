@@ -26,6 +26,7 @@ import {
   validCredential,
   validNewCredential,
 } from './admin-pin.ts';
+import type { PinBootstrap } from './admin-bootstrap.ts';
 import {
   ADMIN_SESSION_MS,
   IP_LOCK_MS,
@@ -34,6 +35,9 @@ import {
   PIN_LOCK_MS,
   SESSION_MS,
   emailMatchesOwner,
+  pruneSessions,
+  sessionDisplayId,
+  type AuthAuditKind,
   type OwnerConfig,
   type OwnerGate,
 } from './owner-auth.ts';
@@ -58,7 +62,37 @@ const INVALID_LOGIN_MESSAGE = 'E-mail ou PIN/senha incorreto.';
 const INVALID_PIN_MESSAGE = 'PIN/senha incorreto.';
 const gateIdFor = (config: OwnerConfig) => `admin_${config.ownerId}`;
 
-async function ipHash(ip: string): Promise<string> {
+// Auditoria de segurança (achados 5 e 7): eventos do acesso do dono na
+// tabela auth_audit_events (migration 0005), com retenção de 90 dias.
+// Melhor esforço de propósito: se o registro falhar (tabela ausente num
+// banco antigo, por exemplo), a autenticação continua — nunca se tranca o
+// dono fora por causa do log.
+const AUTH_AUDIT_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+export async function logAuthEvent(
+  db: AuthDb,
+  config: OwnerConfig,
+  kind: AuthAuditKind,
+  detail: string,
+  ipHash: string | null,
+  now: number,
+): Promise<void> {
+  try {
+    await db
+      .prepare(
+        'INSERT INTO auth_audit_events (id, owner_id, kind, detail, ip_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      )
+      .bind(randomToken(), config.ownerId, kind, detail, ipHash, new Date(now).toISOString())
+      .run();
+    await db
+      .prepare('DELETE FROM auth_audit_events WHERE owner_id = ? AND created_at <= ?')
+      .bind(config.ownerId, new Date(now - AUTH_AUDIT_RETENTION_MS).toISOString())
+      .run();
+  } catch {
+    // Auditoria é registro, não porta: falhar aqui não muda a resposta.
+  }
+}
+
+export async function ipHash(ip: string): Promise<string> {
   // Só o hash do IP é gravado (com domínio próprio), nunca o IP em claro.
   return tokenHash(`coopsun-auth-ip:${ip || 'desconhecido'}`);
 }
@@ -172,9 +206,14 @@ export async function readGateRow(
 }
 
 // Reserva atômica no contador global: um UPDATE soma e devolve o gate já
-// incrementado. Bloqueio expirado zera a contagem nesta mesma escrita.
-// Sem linha de volta = bloqueio vigente ou gate inexistente (quem chama lê
-// para distinguir, sem avaliar o PIN).
+// incrementado. Bloqueio expirado zera a contagem nesta mesma escrita, e
+// falhas fora da janela de PIN_LOCK_MS também não acumulam (achado 5):
+// 1 falha a cada 15 min nunca soma até o bloqueio; só 5 falhas dentro da
+// mesma janela de 15 min bloqueiam. Sem linha de volta = bloqueio vigente
+// ou gate inexistente (quem chama lê para distinguir, sem avaliar o PIN).
+// Sem lastFailureAt registrado (gate legado), a janela não se aplica: a
+// contagem segue somando e a primeira falha após a correção já grava o
+// instante, de modo que a janela passa a valer em seguida.
 async function reserveGateAttempt(
   db: AuthDb,
   config: OwnerConfig,
@@ -187,27 +226,34 @@ async function reserveGateAttempt(
        SET payload = json_set(payload,
              '$.failures', CASE WHEN COALESCE(json_extract(payload, '$.lockedUntil'), 0) > 0
                                 THEN 1
+                                WHEN COALESCE(json_extract(payload, '$.lastFailureAt'), 0) > 0
+                                 AND COALESCE(json_extract(payload, '$.lastFailureAt'), 0) <= ?
+                                THEN 1
                                 ELSE COALESCE(json_extract(payload, '$.failures'), 0) + 1 END,
-             '$.lockedUntil', 0),
+             '$.lockedUntil', 0,
+             '$.lastFailureAt', ?),
            revision = revision + 1,
            updated_at = ?
        WHERE id = ? AND owner_id = ? AND kind = ?
          AND COALESCE(json_extract(payload, '$.lockedUntil'), 0) <= ?
        RETURNING payload`,
     )
-    .bind(new Date(now).toISOString(), gateIdFor(config), config.ownerId, kind, now)
+    .bind(now - PIN_LOCK_MS, now, new Date(now).toISOString(), gateIdFor(config), config.ownerId, kind, now)
     .first<{ payload: string }>();
   return row ? (JSON.parse(row.payload) as OwnerGate) : null;
 }
 
 // Depois de uma falha avaliada (ou de reserva excedente), grava o bloqueio
 // se o contador atingiu o limite. Escrita atômica e conferida: sem linha,
-// lança — nunca segue como se tivesse gravado.
+// lança — nunca segue como se tivesse gravado. Quando o bloqueio é
+// gravado agora (achado 5), registra o evento na auditoria para o dono ver
+// em Configurações: o bloqueio é o sinal de que alguém tenta entrar.
 async function markGateLocked(
   db: AuthDb,
   config: OwnerConfig,
   kind: string,
   now: number,
+  ipHash: string | null = null,
 ): Promise<OwnerGate> {
   const row = await db
     .prepare(
@@ -225,14 +271,20 @@ async function markGateLocked(
     .bind(MAX_PIN_FAILURES, now, now + PIN_LOCK_MS, new Date(now).toISOString(), gateIdFor(config), config.ownerId, kind)
     .first<{ payload: string }>();
   if (!row) throw new Error('Falha ao registrar bloqueio de acesso.');
-  return JSON.parse(row.payload) as OwnerGate;
+  const gate = JSON.parse(row.payload) as OwnerGate;
+  if (gate.lockedUntil === now + PIN_LOCK_MS) {
+    await logAuthEvent(db, config, 'lockout', 'Acesso bloqueado por 15 minutos após 5 tentativas incorretas.', ipHash, now);
+  }
+  return gate;
 }
 
 // Sucesso: zera contador/bloqueio e anexa as sessões no mesmo UPDATE
 // atômico, sem sobrescrever escritas concorrentes. O teto de 8 entradas por
 // lista evita crescimento sem fim do payload (sessões vencidas caem juntas).
-// Se a credencial trocou entre a conferência e esta escrita, nenhuma linha
-// volta e quem chama responde genérico — sessão de PIN antigo não nasce.
+// Cada sessão guarda quando nasceu e de qual IP (só o hash), para a tela de
+// sessões do dono (achado 6). Se a credencial trocou entre a conferência e
+// esta escrita, nenhuma linha volta e quem chama responde genérico — sessão
+// de PIN antigo não nasce.
 async function completeSuccess(
   db: AuthDb,
   config: OwnerConfig,
@@ -241,19 +293,24 @@ async function completeSuccess(
   verifiedHash: string,
   adminSessionHash: string,
   loginSessionHash: string | null,
+  sessionMeta: { createdAt: number; ipHash: string },
 ): Promise<boolean> {
   const append = (path: string) =>
     `CASE WHEN COALESCE(json_array_length(json_extract(payload, '${path}')), 0) >= 8
-          THEN json_array(json_object('hash', ?, 'expires', ?))
+          THEN json_array(json_object('hash', ?, 'expires', ?, 'createdAt', ?, 'ipHash', ?))
           ELSE json_insert(COALESCE(json_extract(payload, '${path}'), json('[]')), '$[#]',
-                           json_object('hash', ?, 'expires', ?)) END`;
-  const sets = [`'$.failures', 0`, `'$.lockedUntil', 0`, `'$.sessions', ${append('$.sessions')}`];
+                           json_object('hash', ?, 'expires', ?, 'createdAt', ?, 'ipHash', ?)) END`;
+  const sets = [`'$.failures', 0`, `'$.lockedUntil', 0`, `'$.lastFailureAt', 0`, `'$.sessions', ${append('$.sessions')}`];
   const values: unknown[] = [
-    adminSessionHash, now + ADMIN_SESSION_MS, adminSessionHash, now + ADMIN_SESSION_MS,
+    adminSessionHash, now + ADMIN_SESSION_MS, sessionMeta.createdAt, sessionMeta.ipHash,
+    adminSessionHash, now + ADMIN_SESSION_MS, sessionMeta.createdAt, sessionMeta.ipHash,
   ];
   if (loginSessionHash) {
     sets.push(`'$.loginSessions', ${append('$.loginSessions')}`);
-    values.push(loginSessionHash, now + SESSION_MS, loginSessionHash, now + SESSION_MS);
+    values.push(
+      loginSessionHash, now + SESSION_MS, sessionMeta.createdAt, sessionMeta.ipHash,
+      loginSessionHash, now + SESSION_MS, sessionMeta.createdAt, sessionMeta.ipHash,
+    );
   }
   const row = await db
     .prepare(
@@ -276,7 +333,9 @@ type AttemptOutcome =
 
 // Fluxo comum de conferir a credencial com reserva atômica (global + IP).
 // 'ok' significa credencial conferida; quem chama conclui (sessões/troca)
-// ainda dentro do mesmo pedido.
+// ainda dentro do mesmo pedido. E-mail divergente não toca o contador
+// global (achado 5): conta só no limite do IP e recebe a mesma resposta
+// genérica, com o mesmo custo de hash — errar o e-mail não tranca o dono.
 async function verifyCredential(
   db: AuthDb,
   config: OwnerConfig,
@@ -286,30 +345,32 @@ async function verifyCredential(
   const hashedIp = await ipHash(input.ip);
   const ip = await reserveIpAttempt(db, hashedIp, input.now);
   if (!ip.allowed) return { outcome: 'locked' };
-  const gate = await reserveGateAttempt(db, config, kind, input.now);
-  if (!gate) {
-    // Sem reserva de volta (ver releaseIpAttempt): a tentativa conta no IP
-    // em qualquer estado. Gate existente = bloqueio global vigente, 429
-    // imediato como antes. Sem gate, a resposta imita a de PIN errado com
-    // gate: 403 nas primeiras tentativas — com o mesmo custo de hash, para
-    // o tempo não entregar o estado — e 429 ao atingir o limite do IP,
-    // igual à 5ª falha avaliada. Depois do limite, o caminho rápido do IP
-    // responde 429 sem escrita, com ou sem gate.
-    const existing = await readGateRow(db, config, kind);
-    if (existing) return { outcome: 'locked' };
+  const existing = await readGateRow(db, config, kind);
+  if (!existing) {
+    // Sem gate, a resposta imita a de PIN errado com gate: 403 nas
+    // primeiras tentativas — com o mesmo custo de hash, para o tempo não
+    // entregar o estado — e 429 ao atingir o limite do IP, igual à 5ª
+    // falha avaliada. Depois do limite, o caminho rápido do IP responde
+    // 429 sem escrita, com ou sem gate.
     await pinHash(input.credential as string, 'coopsun-acesso-nao-configurado', PIN_ITERATIONS);
     return { outcome: ip.failures >= MAX_IP_FAILURES ? 'locked' : 'not-configured' };
   }
+  if (!input.emailOk) {
+    await pinHash(input.credential as string, existing.gate.salt, existing.gate.iterations ?? LEGACY_PIN_ITERATIONS);
+    return { outcome: 'invalid' };
+  }
+  const gate = await reserveGateAttempt(db, config, kind, input.now);
+  if (!gate) return { outcome: 'locked' }; // bloqueio global vigente
   if (gate.failures > MAX_PIN_FAILURES) {
     // Reserva excedente de lote paralelo: não avalia o PIN (nem o certo) e
     // garante o bloqueio gravado. Resposta idêntica para certo e errado.
-    await markGateLocked(db, config, kind, input.now);
+    await markGateLocked(db, config, kind, input.now, hashedIp);
     return { outcome: 'locked' };
   }
   const iterations = gate.iterations ?? LEGACY_PIN_ITERATIONS;
   const candidate = await pinHash(input.credential as string, gate.salt, iterations);
-  if (input.emailOk && equalHashes(candidate, gate.hash)) return { outcome: 'ok', gate };
-  const after = await markGateLocked(db, config, kind, input.now);
+  if (equalHashes(candidate, gate.hash)) return { outcome: 'ok', gate };
+  const after = await markGateLocked(db, config, kind, input.now, hashedIp);
   return { outcome: after.lockedUntil > input.now ? 'locked' : 'invalid' };
 }
 
@@ -336,6 +397,7 @@ export async function attemptLogin(
   const done = await completeSuccess(
     db, config, kind, now, result.gate.hash,
     await tokenHash(adminToken), await tokenHash(sessionToken),
+    { createdAt: now, ipHash: await ipHash(input.ip) },
   );
   if (!done) return { ok: false, status: 403, error: INVALID_LOGIN_MESSAGE };
   await resetIpAttempt(db, await ipHash(input.ip));
@@ -363,6 +425,7 @@ export async function attemptUnlock(
   const adminToken = randomToken();
   const done = await completeSuccess(
     db, config, kind, now, result.gate.hash, await tokenHash(adminToken), null,
+    { createdAt: now, ipHash: await ipHash(input.ip) },
   );
   if (!done) return { ok: false, status: 403, error: INVALID_PIN_MESSAGE };
   await resetIpAttempt(db, await ipHash(input.ip));
@@ -406,8 +469,9 @@ export async function changeCredential(
   if (result.outcome !== 'ok') return { ok: false, status: 403, error: INVALID_PIN_MESSAGE };
   const salt = randomToken();
   const hash = await pinHash(input.newCredential, salt, PIN_ITERATIONS);
+  const hashedIp = await ipHash(input.ip);
   const keep = (hashValue: string, ttl: number) =>
-    hashValue ? JSON.stringify([{ hash: hashValue, expires: now + ttl }]) : '[]';
+    hashValue ? JSON.stringify([{ hash: hashValue, expires: now + ttl, createdAt: now, ipHash: hashedIp }]) : '[]';
   const row = await db
     .prepare(
       `UPDATE solar_records
@@ -430,6 +494,7 @@ export async function changeCredential(
     .first<{ payload: string }>();
   if (!row) return { ok: false, status: 409, error: 'O acesso foi atualizado. Tente novamente.' };
   await resetIpAttempt(db, await ipHash(input.ip));
+  await logAuthEvent(db, config, 'pin_change', 'Credencial trocada; outras sessões foram encerradas.', hashedIp, now);
   return { ok: true };
 }
 
@@ -507,4 +572,212 @@ export async function setupCredential(
   }
   await resetIpAttempt(db, hashedIp);
   return { ok: true, sessionToken, adminToken };
+}
+
+// Desbloqueio de emergência (achado 5): quando o bloqueio global impede o
+// dono de entrar, ele libera o bloqueio com o segredo de configuração do
+// servidor (COOPSUN_SETUP_SECRET, comparado em tempo constante) — nunca
+// com o PIN, que é justamente o que está bloqueado. Não cria sessão: só
+// limpa o bloqueio para o dono entrar com o PIN em seguida. A prova do
+// segredo vale mesmo que o IP de quem chama esteja bloqueado (a emergência
+// é para quando o dono se trancou fora); sem a prova, o limite por IP
+// continua valendo e a resposta é genérica. O evento vai para a auditoria.
+export type EmergencyResult = { ok: true } | { ok: false; status: number; error: string };
+export async function emergencyUnlock(
+  db: AuthDb,
+  config: OwnerConfig,
+  kind: string,
+  input: { setupSecret: unknown; expectedSetupSecret: unknown; ip: string; now?: number },
+): Promise<EmergencyResult> {
+  const now = input.now ?? Date.now();
+  const hashedIp = await ipHash(input.ip);
+  const ip = await reserveIpAttempt(db, hashedIp, now);
+  const proofOk = await secretMatches(input.setupSecret, input.expectedSetupSecret);
+  if (!proofOk) {
+    if (!ip.allowed || ip.failures >= MAX_IP_FAILURES) return { ok: false, status: 429, error: LOCKED_MESSAGE };
+    return { ok: false, status: 403, error: 'Não foi possível liberar o acesso.' };
+  }
+  const row = await db
+    .prepare(
+      `UPDATE solar_records
+       SET payload = json_set(payload, '$.failures', 0, '$.lockedUntil', 0, '$.lastFailureAt', 0),
+           revision = revision + 1,
+           updated_at = ?
+       WHERE id = ? AND owner_id = ? AND kind = ?
+       RETURNING payload`,
+    )
+    .bind(new Date(now).toISOString(), gateIdFor(config), config.ownerId, kind)
+    .first<{ payload: string }>();
+  if (!row) {
+    // Sem gate não há bloqueio para liberar; a resposta continua genérica.
+    await releaseIpAttempt(db, hashedIp, now);
+    return { ok: false, status: 403, error: 'Não foi possível liberar o acesso.' };
+  }
+  await resetIpAttempt(db, hashedIp);
+  await logAuthEvent(db, config, 'emergency_unlock', 'Bloqueio de acesso liberado com o segredo de emergência.', hashedIp, now);
+  return { ok: true };
+}
+
+// Recuperação por bootstrap (achado 7): substitui o gate pelo bootstrap de
+// ambiente, mas SÓ por este caminho explícito, com a prova do segredo de
+// configuração — nunca por uma leitura (GET de status, login). Cada
+// recuperação exige um id de bootstrap novo: reutilizar o id que já criou
+// ou recuperou o gate é recusado e registrado. Todas as sessões caem e o
+// evento vai para a auditoria. Depois de recuperar, o dono entra com a
+// credencial do bootstrap e troca o PIN; a variável deve ser removida do
+// ambiente (ver docs/SEGURANCA-AUTENTICACAO.md).
+export type RecoverResult = { ok: true } | { ok: false; status: number; error: string };
+export async function recoverCredential(
+  db: AuthDb,
+  config: OwnerConfig,
+  kind: string,
+  input: { setupSecret: unknown; expectedSetupSecret: unknown; bootstrap: PinBootstrap; ip: string; now?: number },
+): Promise<RecoverResult> {
+  const now = input.now ?? Date.now();
+  const hashedIp = await ipHash(input.ip);
+  const ip = await reserveIpAttempt(db, hashedIp, now);
+  const proofOk =
+    (await secretMatches(input.setupSecret, input.expectedSetupSecret)) &&
+    input.bootstrap.ownerEmail.trim().toLowerCase() === config.ownerEmail;
+  if (!proofOk) {
+    if (!ip.allowed || ip.failures >= MAX_IP_FAILURES) return { ok: false, status: 429, error: LOCKED_MESSAGE };
+    return { ok: false, status: 403, error: 'Não foi possível recuperar o acesso.' };
+  }
+  const existing = await readGateRow(db, config, kind);
+  if (!existing) {
+    await releaseIpAttempt(db, hashedIp, now);
+    return { ok: false, status: 403, error: 'Não foi possível recuperar o acesso.' };
+  }
+  if (existing.gate.bootstrapId === input.bootstrap.id) {
+    await logAuthEvent(db, config, 'bootstrap_recovery_refused', 'Recuperação recusada: código de bootstrap já usado.', hashedIp, now);
+    await releaseIpAttempt(db, hashedIp, now);
+    return { ok: false, status: 409, error: 'Este código de recuperação já foi usado. Gere um novo bootstrap com outro id e tente novamente.' };
+  }
+  const gate: OwnerGate = {
+    salt: input.bootstrap.salt,
+    hash: input.bootstrap.hash,
+    iterations: input.bootstrap.iterations,
+    bootstrapId: input.bootstrap.id,
+    failures: 0,
+    lastFailureAt: 0,
+    lockedUntil: 0,
+    sessions: [],
+    loginSessions: [],
+  };
+  const row = await db
+    .prepare(
+      `UPDATE solar_records
+       SET payload = ?, revision = revision + 1, updated_at = ?
+       WHERE id = ? AND owner_id = ? AND kind = ?
+       RETURNING payload`,
+    )
+    .bind(JSON.stringify(gate), new Date(now).toISOString(), gateIdFor(config), config.ownerId, kind)
+    .first<{ payload: string }>();
+  if (!row) return { ok: false, status: 409, error: 'O acesso foi atualizado. Tente novamente.' };
+  await resetIpAttempt(db, hashedIp);
+  await logAuthEvent(db, config, 'bootstrap_recovery', 'Acesso recuperado com código de bootstrap; todas as sessões foram encerradas.', hashedIp, now);
+  return { ok: true };
+}
+
+// Sessões de login ativas do dono (achado 6), para a tela de sessões em
+// Configurações: id opaco, quando nasceu, quando expira e qual é a deste
+// navegador. O hash do token nunca sai do servidor.
+export type SessionView = { id: string; createdAt: number | null; expiresAt: number; current: boolean };
+export async function listSessions(
+  db: AuthDb,
+  config: OwnerConfig,
+  kind: string,
+  input: { currentLoginHash: string; now?: number },
+): Promise<SessionView[]> {
+  const row = await readGateRow(db, config, kind);
+  if (!row) return [];
+  const now = input.now ?? Date.now();
+  return pruneSessions(row.gate.loginSessions, now).map((s) => ({
+    id: sessionDisplayId(s.hash),
+    createdAt: s.createdAt ?? null,
+    expiresAt: s.expires,
+    current: equalHashes(s.hash, input.currentLoginHash),
+  }));
+}
+
+// Encerra sessões de login (achado 6): 'all' derruba todas (inclusive a
+// atual e os desbloqueios internos), 'others' mantém só a atual, 'one'
+// derruba uma sessão de login que não seja a atual, pelo id opaco. Escrita
+// otimista por revisão: em conflito, quem chama responde 409 e o dono
+// tenta de novo. O evento vai para a auditoria.
+export type RevokeSessionsMode = 'all' | 'others' | 'one';
+export async function revokeSessions(
+  db: AuthDb,
+  config: OwnerConfig,
+  kind: string,
+  input: {
+    mode: RevokeSessionsMode;
+    currentLoginHash: string;
+    currentAdminHash: string;
+    sessionId?: string;
+    ip: string;
+    now?: number;
+  },
+): Promise<{ ok: boolean; revoked: number }> {
+  const row = await readGateRow(db, config, kind);
+  if (!row) return { ok: true, revoked: 0 };
+  const now = input.now ?? Date.now();
+  const loginSessions = pruneSessions(row.gate.loginSessions, now);
+  const adminSessions = pruneSessions(row.gate.sessions, now);
+  let nextLogin = loginSessions;
+  let nextAdmin = adminSessions;
+  let revoked = 0;
+  if (input.mode === 'all') {
+    revoked = loginSessions.length + adminSessions.length;
+    nextLogin = [];
+    nextAdmin = [];
+  } else if (input.mode === 'others') {
+    revoked =
+      loginSessions.filter((s) => !equalHashes(s.hash, input.currentLoginHash)).length +
+      adminSessions.filter((s) => !equalHashes(s.hash, input.currentAdminHash)).length;
+    nextLogin = loginSessions.filter((s) => equalHashes(s.hash, input.currentLoginHash));
+    nextAdmin = adminSessions.filter((s) => equalHashes(s.hash, input.currentAdminHash));
+  } else {
+    const target = loginSessions.find(
+      (s) => sessionDisplayId(s.hash) === input.sessionId && !equalHashes(s.hash, input.currentLoginHash),
+    );
+    if (!target) return { ok: false, revoked: 0 };
+    revoked = 1;
+    nextLogin = loginSessions.filter((s) => s !== target);
+  }
+  const updated = await db
+    .prepare(
+      `UPDATE solar_records
+       SET payload = json_set(payload, '$.sessions', json(?), '$.loginSessions', json(?)),
+           revision = revision + 1,
+           updated_at = ?
+       WHERE id = ? AND owner_id = ? AND kind = ? AND revision = ?
+       RETURNING payload`,
+    )
+    .bind(
+      JSON.stringify(nextAdmin),
+      JSON.stringify(nextLogin),
+      new Date(now).toISOString(),
+      gateIdFor(config),
+      config.ownerId,
+      kind,
+      row.revision,
+    )
+    .first<{ payload: string }>();
+  if (!updated) return { ok: false, revoked: 0 };
+  if (revoked > 0) {
+    await logAuthEvent(
+      db,
+      config,
+      'sessions_revoked',
+      input.mode === 'all'
+        ? 'Todas as sessões foram encerradas.'
+        : input.mode === 'others'
+          ? 'Outras sessões foram encerradas.'
+          : 'Uma sessão foi encerrada.',
+      await ipHash(input.ip),
+      now,
+    );
+  }
+  return { ok: true, revoked };
 }

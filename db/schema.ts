@@ -92,3 +92,15 @@ export const authIpAttempts = sqliteTable('auth_ip_attempts', {
  windowStart:integer('window_start').notNull(),lockedUntil:integer('locked_until').notNull().default(0),
  updatedAt:integer('updated_at').notNull(),
 },t=>[index('auth_ip_attempts_updated_at').on(t.updatedAt)]);
+
+// Eventos de segurança do acesso do dono (achados 5 e 7, auditoria
+// 2026-12-12): bloqueio por tentativas, desbloqueio de emergência,
+// recuperação por bootstrap, troca de credencial e revogação de sessões.
+// Só o tipo do evento, uma descrição genérica e o hash do IP (nunca IP em
+// claro, PIN, segredo ou dado de cliente). Retenção de 90 dias, expurgada
+// na gravação. O dono vê os eventos recentes em Configurações.
+export const authAuditEvents = sqliteTable('auth_audit_events', {
+ id:text('id').primaryKey(),ownerId:text('owner_id').notNull(),
+ kind:text('kind').notNull(),detail:text('detail').notNull(),
+ ipHash:text('ip_hash'),createdAt:text('created_at').notNull(),
+},t=>[index('auth_audit_events_owner_created').on(t.ownerId,t.createdAt)]);
