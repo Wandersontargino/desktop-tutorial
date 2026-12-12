@@ -25,10 +25,12 @@ Estados relevantes: 400 para validação, 401 sem sessão de login, 403 sem desb
 
 `POST /api/leads/intake` recebe leads do simulador, do quiz, do Direct ou de cadastro manual. A autenticação usa um token compartilhado configurado **somente no ambiente do servidor**:
 
-- `COOPSUN_LEAD_INTAKE_TOKEN` — segredo compartilhado com o sistema de origem (longo e aleatório, mínimo 24 caracteres; token mais curto deixa a rota em 503). Nunca versionar, nunca expor no navegador. Dez falhas de token em 15 minutos bloqueiam o IP temporariamente (429).
+- `COOPSUN_LEAD_INTAKE_TOKEN` — segredo compartilhado com o sistema de origem (longo e aleatório, mínimo 24 caracteres; token mais curto deixa a rota em 503). Nunca versionar, nunca expor no navegador. Dez falhas de token em 15 minutos bloqueiam o IP temporariamente (429). Token legado de transição: vale para qualquer origem até o chamador migrar para o token da própria origem.
+- `COOPSUN_LEAD_INTAKE_TOKEN_SIMULADOR`, `_QUIZ`, `_DIRECT`, `_MANUAL` — tokens por origem (longos e aleatórios, mínimo 24 caracteres): cada um só vale para a origem do nome; origem divergente é recusada (401). Ver docs/SEGURANCA-INTAKE-WHATSAPP.md (achado 9).
+- `COOPSUN_HASH_SECRET` — segredo do servidor para o HMAC dos hashes de telefone/IP (mínimo 24 caracteres). Sem ele, os hashes caem para o legado sem sal. Ver docs/SEGURANCA-INTAKE-WHATSAPP.md (achado 11).
 - `COOPSUN_LEAD_INTAKE_OWNER_ID` — ID da conta proprietária dos registros criados (visível em Configurações → Integração de leads, com o administrador desbloqueado).
 
-Sem essas variáveis a rota responde 503 e nada é gravado. O token vai no cabeçalho `x-coopsun-lead-token` ou `Authorization: Bearer <token>`.
+Sem essas variáveis a rota responde 503 e nada é gravado. O token vai no cabeçalho `x-coopsun-lead-token` ou `Authorization: Bearer <token>`. Limites (achado 8): 60 criações/hora por IP e 200 criações/hora no total (429 acima disso); replays idempotentes não contam no limite. Replay com dados divergentes (mesmo `externalId`, outro cliente/valor) devolve `replayed:true` com `replayDivergent:true` e grava um alerta em `lead_replay_alerts` (achado 9). Metadados de tentativas de intake vivem 90 dias e são expurgados (achado 11).
 
 Corpo (aliases em português aceitos: `nome`, `cidade`, `valorConta`, `origem`, `contato`, `idExterno`):
 

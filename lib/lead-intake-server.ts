@@ -5,7 +5,7 @@ import {effectiveStage} from './crm.ts';
 
 export class LeadFailure extends Error{status:number;constructor(message:string,status=400){super(message);this.status=status;}}
 type Stored={id:string;owner_id:string;kind:string;payload:string;revision:number;created_at:string;updated_at:string};
-type IntakeRow={id:string;client_id:string;proposal_id:string};
+type IntakeRow={id:string;client_id:string;proposal_id:string;payload:string};
 async function digest(value:string){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))).map(v=>v.toString(16).padStart(2,'0')).join('');}
 const digits=(value:string)=>value.replace(/\D/g,'').replace(/^55(?=\d{10,11}$)/,'');
 
@@ -13,13 +13,42 @@ export async function createLead(db:ImportDB,owner:string,lead:LeadInput,now=new
  const receivedAt=now.toISOString();
  // A chave de idempotência inclui a origem: ids sequenciais de sistemas diferentes não colidem.
  const externalKey=lead.externalId?`${lead.source}:${lead.externalId}`:'';
+ // Achado 9 da auditoria de 2026-12-12: replay com dados divergentes (mesmo
+ // externalId, outro cliente/valor) é sinal de pré-registro ou reenvio
+ // errado — grava um alerta auditável e sinaliza na resposta, sem descartar
+ // em silêncio. Campos ausentes no registro antigo não contam como divergência.
+ const contactFingerprint=async()=>{
+  const {phone,email}=leadContact(lead);
+  if(!phone&&!email)return '';
+  return digest(`phone:${digits(phone)}|email:${email.toLowerCase()}`);
+ };
  const replay=async()=>{
   if(!externalKey)return null;
-  const row=await db.prepare('SELECT id,client_id,proposal_id FROM lead_intakes WHERE owner_id=? AND external_id=?').bind(owner,externalKey).first<IntakeRow>();
+  const row=await db.prepare('SELECT id,client_id,proposal_id,payload FROM lead_intakes WHERE owner_id=? AND external_id=?').bind(owner,externalKey).first<IntakeRow>();
   if(!row)return null;
   const proposal=await db.prepare("SELECT payload FROM solar_records WHERE id=? AND owner_id=? AND kind='proposal'").bind(row.proposal_id,owner).first<{payload:string}>();
   const data=proposal?JSON.parse(proposal.payload) as SolarInput:null;
-  return {leadId:row.id,clientId:row.client_id,proposalId:row.proposal_id,replayed:true,crmStage:data?effectiveStage(data):'novo',status:data?.status||'Rascunho'};
+  const base={leadId:row.id,clientId:row.client_id,proposalId:row.proposal_id,replayed:true,crmStage:data?effectiveStage(data):'novo',status:data?.status||'Rascunho'};
+  let divergent=false;
+  try{
+   const stored=JSON.parse(row.payload) as {source?:string;city?:string;billValue?:number;name?:string;contactHash?:string};
+   const incoming=await contactFingerprint();
+   divergent=(stored.city!==undefined&&stored.city!==lead.city.trim())
+    ||(stored.billValue!==undefined&&stored.billValue!==lead.billValue)
+    ||(stored.name!==undefined&&stored.name!==lead.name.trim())
+    ||(stored.contactHash!==undefined&&stored.contactHash!==''&&stored.contactHash!==incoming);
+  }catch{divergent=false;}
+  if(!divergent)return base;
+  let storedSummary:{name?:string;city?:string;billValue?:number}={};
+  try{storedSummary=JSON.parse(row.payload) as {name?:string;city?:string;billValue?:number};}catch{storedSummary={};}
+  const expectedSummary=JSON.stringify({name:storedSummary.name||'',city:storedSummary.city||'',billValue:storedSummary.billValue??null});
+  const receivedSummary=JSON.stringify({name:lead.name.trim(),city:lead.city.trim(),billValue:lead.billValue});
+  try{
+   const alertId=`alert_${(await digest(`${owner}|${externalKey}|${receivedSummary}`)).slice(0,40)}`;
+   await db.prepare('INSERT INTO lead_replay_alerts (id,owner_id,external_id,source,expected_summary,received_summary,created_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
+    .bind(alertId,owner,externalKey,lead.source,expectedSummary,receivedSummary,receivedAt).all();
+  }catch{/* sem a tabela (banco pré-migration), o alerta só vai na resposta */}
+  return {...base,replayDivergent:true};
  };
  const prior=await replay();if(prior)return prior;
  const {phone,email}=leadContact(lead);
@@ -49,7 +78,9 @@ export async function createLead(db:ImportDB,owner:string,lead:LeadInput,now=new
  const proposal={...draftProposalFromLead(lead,receivedAt),clientId};
  calculate(proposal);
  // O registro de entrada guarda só o mínimo para auditoria, sem contato bruto duplicado.
- const intakePayload=JSON.stringify({source:lead.source,externalId:lead.externalId,billValue:lead.billValue,city:lead.city,...(lead.consumptionKwh?{consumptionKwh:lead.consumptionKwh}:{})});
+ // Nome e impressão do contato entram para detectar replay divergente (achado 9):
+ // a impressão é o hash do telefone/e-mail normalizados, nunca o valor em claro.
+ const intakePayload=JSON.stringify({source:lead.source,externalId:lead.externalId,name:lead.name.trim(),contactHash:await contactFingerprint(),billValue:lead.billValue,city:lead.city,...(lead.consumptionKwh?{consumptionKwh:lead.consumptionKwh}:{})});
  const statements=[
   db.prepare('INSERT INTO solar_records (id,owner_id,kind,payload,revision,created_at,updated_at) VALUES (?,?,?,?,1,?,?) ON CONFLICT(id) DO NOTHING').bind(clientId,owner,'client',JSON.stringify(profileFromLead(lead)),receivedAt,receivedAt),
   db.prepare("INSERT INTO solar_records (id,owner_id,kind,payload,revision,created_at,updated_at) SELECT ?,?,'proposal',?,1,?,? WHERE EXISTS(SELECT 1 FROM solar_records WHERE id=? AND owner_id=? AND kind='client')").bind(proposalId,owner,JSON.stringify(proposal),receivedAt,receivedAt,clientId,owner),

@@ -45,6 +45,17 @@ export const intakeAttempts = sqliteTable('intake_attempts', {
  attemptedAt:text('attempted_at').notNull(),
 },t=>[index('intake_attempts_ip_time').on(t.ipHash,t.attemptedAt)]);
 
+// Alertas de replay divergente do intake (achado 9 da auditoria de 2026-12-12):
+// o mesmo externalId chegou com dados diferentes (outro cliente/valor) — sinal
+// de pré-registro ou reenvio errado. O lead original não é descartado em
+// silêncio: o replay devolve replayDivergent:true e o alerta fica aqui para
+// conferência do dono. Retenção de 90 dias (lib/retention.ts).
+export const leadReplayAlerts = sqliteTable('lead_replay_alerts', {
+ id:text('id').primaryKey(),ownerId:text('owner_id').notNull(),externalId:text('external_id').notNull(),
+ source:text('source').notNull(),expectedSummary:text('expected_summary').notNull(),
+ receivedSummary:text('received_summary').notNull(),createdAt:text('created_at').notNull(),
+},t=>[index('lead_replay_alerts_owner_created').on(t.ownerId,t.createdAt)]);
+
 // WhatsApp Cloud API (integração pronta para ligar; flag WHATSAPP_API_ENABLED).
 // whatsapp_events guarda só metadados (hash do wa_id, nunca número em claro
 // nem texto de mensagem). Conversas só existem para contatos comerciais.
