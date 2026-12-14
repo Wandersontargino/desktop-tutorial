@@ -83,6 +83,41 @@ test('mês 100% compensado numa amostra com remanescente mantém o zero daquele 
  const p=buildProjectFromBill(bills[2],solarText,'tres-contas.pdf',{...options,bills});
  assert.equal(calculate(p).avgConsumption,600);assert.equal(p.monthlyConsumption[3],0);assert.equal(p.monthlyConsumption[5],700);assert.equal(p.monthlyConsumption[7],1100);assert.equal(inputSchema.safeParse(p).success,true);
 });
+// Conta GD2 com consumo da rede zero (medidor 10.000 -> 10.000, 0 kWh),
+// remanescente zero e 999,28 kWh compensados — mesma estrutura da GD2
+// 10/2026, só o medidor zerado. O parse devolve consumption 999,28
+// (remanescente 0 + compensada) e gridConsumption 0.
+const gd2ZeroGridText=gd2ZeroText.replace('99999999999 Consumo ATIVO TOTAL 10.000 11.015 1,00 1.015 kWh','99999999999 Consumo ATIVO TOTAL 10.000 10.000 1,00 0 kWh');
+const gd2ZeroGridBill=()=>{const b=parseBill(gd2ZeroGridText,'conta-gd2-rede-zero.pdf');b.client='Cliente Fictício GD2';return b;};
+// Conta sem nenhum movimento de energia: rede 0, compensada 0, injetada 0,
+// cobrada 0 — só CIP no total.
+const gd2AllZeroText=gd2ZeroGridText.replace('Consumo Compensado (kWh)  999,28  0,935700  0,750000  0,00  0,00  935,02','Consumo Compensado (kWh)  0  0,935700  0,750000  0,00  0,00  0,00').replace('Energia Ativa Injetada (kWh)  944  0,935700  0,750000  0,00  0,00  -935,02','Energia Ativa Injetada (kWh)  0  0,935700  0,750000  0,00  0,00  0,00').replace('Parc. Inj. S / Desc. - GD 2  999,28  0,288888  0,00  0,00  288,68','Parc. Inj. S / Desc. - GD 2  0  0,288888  0,00  0,00  0,00').replace('10/2026  01/11/2026  R$ 569,25','10/2026  01/11/2026  R$ 142,52').replace('99999999999 Energia Injetada ATIVO TOTAL 5.000 5.944 1,00 944 kWh','99999999999 Energia Injetada ATIVO TOTAL 5.000 5.000 1,00 0 kWh');
+const gd2AllZeroBill=()=>{const b=parseBill(gd2AllZeroText,'conta-gd2-tudo-zero.pdf');b.client='Cliente Fictício GD2';return b;};
+test('rede zero em toda a amostra não deixa passar base zero',()=>{
+ // (1) Conta parseada sem nenhum consumo: a importação é rejeitada na
+ // guarda do consumo, antes de existir qualquer projeto com base zero.
+ const z=gd2AllZeroBill();assert.equal(z.consumption,0);assert.equal(z.solar.gridConsumption,0);assert.equal(z.solar.billedConsumption,0);assert.equal(z.solar.compensated,0);
+ assert.throws(()=>buildProjectFromBill(z,gd2AllZeroText,'conta-gd2-tudo-zero.pdf',{...options,bills:[z]}),/consumo/);
+ // (2) Defesa em profundidade na validação (lib/validation.ts,
+ // consumption >= 1): conta principal com consumo, mas amostra toda
+ // zero-rede — o projeto nasce com consumo 0 e o schema rejeita.
+ const p=buildProjectFromBill(gd2ZeroBill(),gd2ZeroText,'conta-gd2-10-2026.pdf',{...options,bills:[gd2AllZeroBill(),gd2AllZeroBill(),gd2AllZeroBill()]});
+ assert.equal(p.consumption,0);assert.ok(p.monthlyConsumption.every(m=>m===0));
+ const v=inputSchema.safeParse(p);assert.equal(v.success,false);assert.ok(v.error.issues.some(i=>i.path[0]==='consumption'));
+ // (3) Rede zero COM compensação mantida não é base zero: o parse devolve
+ // consumption 999,28 (remanescente 0 + compensada, demanda observada) e
+ // gridOf recai sobre ele — a base é a demanda observada, não zero.
+ const zg=gd2ZeroGridBill();assert.equal(zg.solar.gridConsumption,0);assert.equal(zg.solar.billedConsumption,0);assert.equal(zg.consumption,999.28);
+ const pz=buildProjectFromBill(zg,gd2ZeroGridText,'conta-gd2-rede-zero.pdf',{...options,bills:[zg]});
+ assert.ok(Math.abs(pz.consumption-999.28)<1e-9);assert.ok(Math.abs(calculate(pz).avgConsumption-999.28)<1e-9);assert.equal(inputSchema.safeParse(pz).success,true);
+});
+test('amostra multi-fatura toda 100% compensada usa a média do consumo da rede',()=>{
+ const bills=[gd2ZeroBill(),gd2ZeroBill(),gd2ZeroBill()];[900,1015,1100].forEach((grid,i)=>{bills[i].reference=['08/2026','09/2026','10/2026'][i];bills[i].consumption=grid;bills[i].solar.gridConsumption=grid;});
+ const p=buildProjectFromBill(bills[2],gd2ZeroText,'tres-gd2.pdf',{...options,bills});
+ assert.equal(p.projectMode,'expansion');assert.equal(p.consumption,1005);assert.equal(p.billConsumption,1100);assert.equal(p.monthlyConsumption[7],900);assert.equal(p.monthlyConsumption[8],1015);assert.equal(p.monthlyConsumption[9],1100);assert.equal(calculate(p).avgConsumption,1005);assert.equal(inputSchema.safeParse(p).success,true);
+ const noHistory=buildProjectFromBill(bills[2],gd2ZeroText,'tres-gd2.pdf',{...options,useHistory:false,bills});
+ assert.equal(noHistory.consumption,1100);assert.equal(calculate(noHistory).avgConsumption,1100);assert.equal(inputSchema.safeParse(noHistory).success,true);
+});
 test('novo projeto não herda dados de outro cliente e exige dados reais mínimos',()=>{
  const p=project();assert.equal(p.clientId,'');assert.equal(p.loads.length,0);assert.equal(p.costsConfirmed,false);assert.equal(p.tariffConfirmed,false);assert.equal(p.hspConfirmed,false);assert.throws(()=>buildProjectFromBill({...bill(),consumption:0},'', '',options),/consumo/);assert.throws(()=>buildProjectFromBill({...bill(),client:''},'', '',options),/titular/);assert.equal(fullDocument('***.111.11*-**'),'');
  assert.deepEqual(recentHistory({...bill(),history:[{period:'2026-01',kwh:100}]}),[]);
