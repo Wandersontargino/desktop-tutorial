@@ -5,7 +5,9 @@ import {money,num} from '@/lib/solar';
 import {simulatePublicBill,type PublicSimulation} from '@/lib/public-simulator';
 import {whatsappUrl,simulationShareText} from '@/lib/whatsapp-share';
 import {isRegistered,markRegistered,registeredName} from '@/lib/registration-gate';
+import {usageThisMonth,recordAnalysis,USAGE_LIMIT_MONTHLY} from '@/lib/usage-limit';
 import LeadSignupForm from '../cadastro/lead-signup-form';
+import BillUpload from './bill-upload';
 
 // Simulador público — "Análise Gratuita da sua conta".
 // Fluxo guiado (só interface; o cálculo é o mesmo de lib/solar.ts, sem
@@ -32,6 +34,13 @@ export default function PublicSimulator({compact=false}:{compact?:boolean}){
  const [name,setName]=useState('');
  const [registered,setRegistered]=useState(false);
  const [showGate,setShowGate]=useState(false);
+ // "Enviar a conta de luz": mesma ferramenta, outro caminho de entrada.
+ // `pendingAction` lembra para onde voltar depois do cadastro (o portão
+ // serve às duas ferramentas).
+ const [mode,setMode]=useState<'form'|'upload'>('form');
+ const [pendingAction,setPendingAction]=useState<'simulate'|'upload'>('simulate');
+ const [limitBlocked,setLimitBlocked]=useState(false);
+ const [remaining,setRemaining]=useState<number|null>(null);
  useEffect(()=>{
   const storage=typeof localStorage!=='undefined'?localStorage:undefined;
   setRegistered(isRegistered(storage));
@@ -39,15 +48,22 @@ export default function PublicSimulator({compact=false}:{compact?:boolean}){
   // mensagem no WhatsApp chegar identificada (o visitante pode editar ou apagar).
   const stored=registeredName(storage);
   if(stored)setName(stored);
+  setRemaining(usageThisMonth(storage).remaining);
  },[]);
 
- function runSimulation(){
+ function runSimulation(overrides?:{billValue:number;consumptionKwh?:number}){
   setError('');
+  // Limite anti-abuso: 3 análises completas por mês por cadastro. Passou
+  // disso, a ferramenta pede o WhatsApp para continuar (é a conversão em
+  // lead). Limite "mole" (localStorage) — ver lib/usage-limit.ts.
+  const storage=typeof localStorage!=='undefined'?localStorage:undefined;
+  if(usageThisMonth(storage).blocked){setLimitBlocked(true);setRemaining(0);return;}
  const parseBr=(s:string)=>{const v=s.trim();if(!v)return NaN;return v.includes(',')?Number(v.replace(/\./g,'').replace(',','.')):Number(v);};
-  const billValue=parseBr(bill);
-  const consumptionKwh=consumption.trim()?parseBr(consumption):undefined;
+  const billValue=overrides?.billValue??parseBr(bill);
+  const consumptionKwh=overrides?.consumptionKwh??(consumption.trim()?parseBr(consumption):undefined);
   try{
    setResult(simulatePublicBill({billValue,consumptionKwh,city:city.trim()||undefined}));
+   setRemaining(recordAnalysis(storage).remaining);
   }catch(e){setError(e instanceof Error?e.message:'Informe o valor da conta.');}
  }
 
@@ -58,7 +74,25 @@ export default function PublicSimulator({compact=false}:{compact?:boolean}){
   const parsed=v.includes(',')?Number(v.replace(/\./g,'').replace(',','.')):Number(v);
   if(!v||!Number.isFinite(parsed)||parsed<=0){setError('Informe o valor da conta.');return;}
   if(isRegistered(typeof localStorage!=='undefined'?localStorage:undefined)){runSimulation();return;}
+  setPendingAction('simulate');
   setShowGate(true);
+ }
+
+ function uploadBill(){
+  // "Enviar a conta de luz" passa pelo mesmo portão de cadastro das
+  // ferramentas: quem ainda não se cadastrou vê o cadastro antes da leitura da conta.
+  if(isRegistered(typeof localStorage!=='undefined'?localStorage:undefined)){setMode('upload');return;}
+  setPendingAction('upload');
+  setShowGate(true);
+ }
+
+ function handleBillConfirmed(input:{billValue:number;consumptionKwh:number}){
+  // Números reais da conta, confirmados pela pessoa: preenchem a
+  // simulação (o consumo deixa de ser estimado) e a análise aparece.
+  setBill(String(input.billValue).replace('.',','));
+  setConsumption(String(input.consumptionKwh).replace('.',','));
+  setMode('form');
+  runSimulation(input);
  }
 
  function handleRegistered(signedName?:string){
@@ -68,15 +102,30 @@ export default function PublicSimulator({compact=false}:{compact?:boolean}){
   // Nome do cadastro vai para o campo do resumo — a mensagem no WhatsApp
   // sai identificada sem o visitante digitar de novo.
   if(signedName?.trim())setName(signedName.trim());
+  if(pendingAction==='upload'){setMode('upload');return;}
   runSimulation();
  }
 
  if(showGate){
   return <section className="card section-card public-simulator" aria-label="Cadastre-se para ver a análise">
-   <div className="section-heading"><div><h3>Cadastre-se e veja a sua análise</h3><p>Você digitou R$ {bill.trim()} de conta — falta só o cadastro, grátis e sem senha, para a análise aparecer. O valor já vai junto, sem digitar de novo.</p></div></div>
-   <LeadSignupForm prefillBillValue={bill} prefillCity={city} onRegistered={handleRegistered}/>
+   <div className="section-heading"><div><h3>Cadastre-se e veja a sua análise</h3><p>{pendingAction==='upload'?'Para enviar a sua conta de luz, falta só o cadastro, grátis e sem senha. Depois dele, a leitura da conta aparece.':'Você digitou R$ '+bill.trim()+' de conta — falta só o cadastro, grátis e sem senha, para a análise aparecer. O valor já vai junto, sem digitar de novo.'}</p></div></div>
+   <LeadSignupForm prefillBillValue={pendingAction==='upload'?'':bill} prefillCity={city} onRegistered={handleRegistered}/>
    <div className="button-row"><button className="btn secondary" type="button" onClick={()=>setShowGate(false)}>Voltar e corrigir o valor da conta</button></div>
    <p className="hint">Sem senha e sem conta de usuário: é só um cadastro para a CoopSun entrar em contato. Depois dele, você usa as ferramentas gratuitas direto, sem passar pelo cadastro de novo.</p>
+  </section>;
+ }
+
+ if(mode==='upload'&&!result){
+  return <BillUpload onConfirmed={handleBillConfirmed} onCancel={()=>setMode('form')}/>;
+ }
+
+ if(limitBlocked){
+  return <section className="card section-card" aria-label="Análises gratuitas deste mês encerradas">
+   <div className="section-heading"><div><h3>Análises gratuitas deste mês encerradas</h3><p>Você já usou as {USAGE_LIMIT_MONTHLY} análises gratuitas deste mês. Para continuar, fale com a CoopSun no WhatsApp — a gente faz a análise com você e já deixa a cotação encaminhada.</p></div></div>
+   <div className="button-row">
+    <a className="btn whatsapp" href={whatsappUrl('Olá, CoopSun! Já usei as 3 análises gratuitas deste mês e quero continuar a conversa.')} target="_blank" rel="noreferrer"><MessageCircle size={16}/>Falar no WhatsApp</a>
+    <button className="btn secondary" type="button" onClick={()=>setLimitBlocked(false)}>Voltar</button>
+   </div>
   </section>;
  }
 
@@ -118,8 +167,8 @@ export default function PublicSimulator({compact=false}:{compact?:boolean}){
    <label className="field"><span>Cidade (opcional)</span><input value={city} onChange={e=>setCity(e.target.value)} placeholder="Ex.: Ananindeua" maxLength={300}/></label>
   </div>
   {error&&<p className="pending-note" role="alert">{error}</p>}
-  <div className="button-row"><button className="btn primary" type="button" onClick={simulate}>Ver minha análise</button></div>
-  <p className="hint">{registered?'Você já está cadastrado — a análise aparece direto.':'Para ver a sua análise, cadastre-se primeiro: é grátis, sem senha e leva menos de 1 minuto. Depois do cadastro, você usa as ferramentas gratuitas direto.'} Sem o consumo, ele é estimado a partir do valor da conta e da tarifa de referência — e aparece como estimado no resumo. Nenhum dado é salvo nesta simulação; só vai para a CoopSun o que você enviar no WhatsApp ou no cadastro.</p>
+  <div className="button-row"><button className="btn primary" type="button" onClick={simulate}>Ver minha análise</button><button className="btn secondary" type="button" onClick={uploadBill}>Enviar a conta de luz</button></div>
+  <p className="hint">{registered?'Você já está cadastrado — a análise aparece direto.':'Para ver a sua análise, cadastre-se primeiro: é grátis, sem senha e leva menos de 1 minuto. Depois do cadastro, você usa as ferramentas gratuitas direto.'} Sem o consumo, ele é estimado a partir do valor da conta e da tarifa de referência — e aparece como estimado no resumo. Ou envie a foto ou o PDF da conta: os números reais preenchem a simulação. Nenhum dado é salvo nesta simulação; só vai para a CoopSun o que você enviar no WhatsApp ou no cadastro.{remaining!==null&&` Você tem ${remaining} ${remaining===1?'análise gratuita restante':'análises gratuitas restantes'} neste mês.`}</p>
   {!compact&&<p className="hint">Caso verificado em Ananindeua (409 kWh): conta de R$ 613,86 para R$ 131,02 — economia de R$ 482,83/mês. É um exemplo real, não uma promessa: cada casa tem o seu número.</p>}
  </section>;
 }

@@ -194,7 +194,7 @@ export function isPublicRoute(pathname: string, method: string): boolean {
   if (pathname === '/login') return true;
   // Frente pública (fase 2): home, simulador e cadastro não exigem sessão.
   // A área privada vive em /app e segue exigindo sessão (não está aqui).
-  if (pathname === '/' || pathname === '/simulador' || pathname === '/cadastro') return true;
+  if (pathname === '/' || pathname === '/simulador' || pathname === '/cadastro' || pathname === '/estudo' || pathname === '/noticias' || pathname === '/produtos') return true;
   if (pathname === '/api/auth/login' || pathname === '/api/auth/setup' || pathname === '/api/auth/logout' || pathname === '/api/auth/status') return true;
   if (pathname === '/api/auth/emergency-unlock' || pathname === '/api/auth/recover') return true;
   if (pathname.startsWith('/p/')) return true;

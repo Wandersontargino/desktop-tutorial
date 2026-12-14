@@ -2,12 +2,17 @@
 // Todos os nomes, telefones e e-mails abaixo são fictícios (marcados como teste).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync,existsSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {handlePublicLeadSignup,publicLeadToLeadInput} from '../lib/public-lead.ts';
 import {simulatePublicBill} from '../lib/public-simulator.ts';
 import {calculate} from '../lib/solar.ts';
 import {draftProposalFromLead} from '../lib/lead-intake.ts';
 import {isPublicRoute,authorizeRequest,safeReturnPath,loginPath} from '../lib/owner-auth.ts';
+import {VERIFIED_HUB_URLS} from '../lib/portal-links.ts';
+import {STUDY_TOPICS} from '../lib/study.ts';
+import {NEWS_ITEMS,newsFeed} from '../lib/news.ts';
+import {AFFILIATE_PRODUCTS,AFFILIATE_DISCLOSURE,VERIFIED_PRODUCT_VIDEOS} from '../lib/products.ts';
 
 function database(){
  const sql=new DatabaseSync(':memory:');
@@ -182,7 +187,6 @@ test('simulador público: valor inválido é rejeitado sem inventar número',()=
 // (localStorage `coopsun_registrado`); a área privada continua sendo a única
 // parte com autenticação de verdade.
 import {isRegistered,markRegistered,REGISTRATION_MARKER_KEY,rememberRegisteredName,registeredName} from '../lib/registration-gate.ts';
-import {readFileSync} from 'node:fs';
 
 class FakeStorage{
  constructor(){this.map=new Map();}
@@ -258,4 +262,91 @@ test('portão: informação, novidades e hub continuam abertos — nenhuma refer
  const hub=home.slice(home.indexOf('Novidades e produções'));
  assert.ok(!hub.includes('registration-gate')&&!hub.includes('coopsun_registrado'),'hub não passa pelo portão');
  assert.ok(home.includes('https://youtu.be/rLj50jEUB6I'),'hub continua com os links abertos');
+});
+
+// ---- Áreas internas do Portal (estudo, notícias, produtos) — 14/12/2026 --
+test('rotas internas do Portal são públicas sem login, mas atrás do portão de cadastro; /app continua fechada',()=>{
+ assert.equal(isPublicRoute('/estudo','GET'),true);
+ assert.equal(isPublicRoute('/noticias','GET'),true);
+ assert.equal(isPublicRoute('/produtos','GET'),true);
+ assert.equal(isPublicRoute('/app','GET'),false);
+ const gated=readFileSync(new URL('../app/portal-gated.tsx',import.meta.url),'utf8');
+ assert.ok(gated.includes('isRegistered'),'portão usa o mesmo marcador das ferramentas');
+ assert.ok(gated.includes("href=\"/cadastro\""),'sem cadastro, mostra o convite para se cadastrar');
+ for(const page of ['estudo','noticias','produtos']){
+  const src=readFileSync(new URL(`../app/${page}/page.tsx`,import.meta.url),'utf8');
+  assert.ok(src.includes('PortalGated'),`${page} usa o portão de cadastro`);
+ }
+});
+
+test('estudo: 4 tópicos, só links do hub verificado, nenhuma afirmação proibida',()=>{
+ assert.equal(STUDY_TOPICS.length,4);
+ assert.deepEqual(STUDY_TOPICS.map(t=>t.id),['como-funciona','fio-b','lei-14300','hora-certa']);
+ for(const t of STUDY_TOPICS){
+  for(const p of t.productions)assert.ok(VERIFIED_HUB_URLS.has(p.url),`produção não verificada no hub: ${p.url}`);
+  const text=[t.title,t.intro,...t.paragraphs].join(' ');
+  assert.equal(/52,4%|1,72|economia garantida|prometemos/i.test(text),false,`tópico ${t.id} contém afirmação proibida`);
+ }
+ const fioB=STUDY_TOPICS.find(t=>t.id==='fio-b');
+ assert.ok(fioB.paragraphs.join(' ').includes('75% em 2027')&&fioB.paragraphs.join(' ').includes('90% em 2028'));
+ const hora=STUDY_TOPICS.find(t=>t.id==='hora-certa');
+ assert.ok(hora.paragraphs.join(' ').includes('11 de dezembro de 2026'));
+ assert.ok(hora.paragraphs.join(' ').includes('ainda não foram publicados'));
+ assert.equal(hora.productions.length,0,'Hora Certa sem produção da CoopSun — sem link forçado');
+});
+
+test('notícias: feed com título, resumo, fonte, data e link; nada inventado; "7 coisas" fora até confirmar',()=>{
+ assert.ok(NEWS_ITEMS.length>=8);
+ for(const item of NEWS_ITEMS){
+  assert.ok(item.title.length>0&&item.summary.length>0&&item.source.length>0);
+  assert.match(item.date,/^\d{2}\/\d{2}\/\d{4}$/);
+  assert.ok(/^https:\/\//.test(item.url));
+  if(item.kind==='coopsun')assert.ok(VERIFIED_HUB_URLS.has(item.url),`notícia da CoopSun fora do hub: ${item.url}`);
+ }
+ assert.equal(NEWS_ITEMS.some(i=>/7 coisas/i.test(i.title)),false,'"7 coisas" só entra depois da publicação confirmada');
+ const feed=newsFeed();
+ const key=(d)=>{const [dd,mm,yyyy]=d.split('/');return `${yyyy}-${mm}-${dd}`;};
+ for(let i=1;i<feed.length;i++)assert.ok(key(feed[i-1].date)>=key(feed[i].date),'feed ordenado do mais recente ao mais antigo');
+ assert.equal(feed[0].date,'14/12/2026');
+ const page=readFileSync(new URL('../app/noticias/page.tsx',import.meta.url),'utf8');
+ assert.ok(page.includes('target="_blank"'),'links abrem em nova aba');
+});
+
+test('produtos: só os 6 links de afiliado verificados; vídeo só verificado; #publi em tudo',()=>{
+ const verifiedLinks=new Set(['https://meli.la/1e127Kj','https://meli.la/2seoSvt','https://meli.la/1D21Tb1','https://meli.la/2oZQsWa','https://meli.la/1X3XZEG','https://meli.la/2EvsaUL']);
+ assert.equal(AFFILIATE_PRODUCTS.length,6);
+ for(const p of AFFILIATE_PRODUCTS){
+  assert.equal(p.status,'publicado');
+  assert.ok(p.affiliateUrl&&verifiedLinks.has(p.affiliateUrl),`link de afiliado não verificado: ${p.name}`);
+  if(p.videoUrl)assert.ok(VERIFIED_PRODUCT_VIDEOS.has(p.videoUrl),`vídeo não verificado: ${p.name}`);
+ }
+ assert.ok(AFFILIATE_DISCLOSURE.includes('#publi'));
+ const page=readFileSync(new URL('../app/produtos/page.tsx',import.meta.url),'utf8');
+ assert.ok(page.includes('AFFILIATE_DISCLOSURE'),'página exibe o disclosure de afiliado');
+ assert.ok(!page.includes('meli.la/'),'nenhum link de afiliado fora do dado verificado');
+});
+
+test('atendimento virtual: mascote canônico no chat e no botão; layout montado sem empilhar sem desenho',()=>{
+ assert.ok(existsSync(new URL('../public/mascote-sol.png',import.meta.url)),'avatar do mascote existe no repositório');
+ const chat=readFileSync(new URL('../app/atendimento-virtual.tsx',import.meta.url),'utf8');
+ assert.ok(chat.includes('/mascote-sol.png'),'chat usa o asset do mascote');
+ assert.ok(chat.includes('Muse'),'atendente se apresenta como Muse');
+ assert.ok(!chat.includes('mascot-face.png')&&!chat.includes('intro-marca')&&!chat.includes('outro-marca'),'nenhum asset corrompido ou fora do repositório');
+ const css=readFileSync(new URL('../app/globals.css',import.meta.url),'utf8');
+ assert.ok(css.includes('.chat-float')&&css.includes('bottom:86px'),'botão do chat acima do botão do WhatsApp');
+ assert.ok(css.includes('.chat-panel')&&css.includes('bottom:154px'),'painel abre acima dos dois botões');
+ const layout=readFileSync(new URL('../app/layout.tsx',import.meta.url),'utf8');
+ assert.ok(layout.includes('VirtualAttendant'),'layout monta o atendimento virtual');
+ assert.ok(chat.includes("pathname?.startsWith('/app')"),'chat não aparece na área privada');
+});
+
+test('filtro anti-abuso: simulador e chat respeitam o limite de 3 análises por mês',()=>{
+ const simulator=readFileSync(new URL('../app/simulador/public-simulator.tsx',import.meta.url),'utf8');
+ assert.ok(simulator.includes('usageThisMonth'),'simulador consulta o limite antes de calcular');
+ assert.ok(simulator.includes('recordAnalysis'),'simulador registra a análise exibida');
+ assert.ok(simulator.includes('Análises gratuitas deste mês encerradas'),'simulador mostra o cartão de limite');
+ const chat=readFileSync(new URL('../app/atendimento-virtual.tsx',import.meta.url),'utf8');
+ assert.ok(chat.includes('Trabalho com energia solar'),'chat pergunta a intenção');
+ assert.ok(chat.includes('partnerShareText'),'integrador vai para o caminho B2B');
+ assert.ok(chat.includes('usageThisMonth'),'chat respeita o mesmo limite');
 });

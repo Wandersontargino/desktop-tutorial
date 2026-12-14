@@ -53,6 +53,16 @@ export default function Home(){
   </section>
 
   <section className="public-section">
+   <h2>Dentro do Portal</h2>
+   <p>Cadastre-se (grátis, sem senha) e acesse o estudo, as notícias e as indicações de produtos — e fale com a Muse, a atendente virtual da CoopSun.</p>
+   <div className="public-cards">
+    <div><h3><a href="/estudo">Aprenda energia solar</a></h3><p>Como funciona, o que é o Fio B, a Lei 14.300/2022 e a Tarifa Hora Certa — em linguagem simples, só com o que está verificado em fonte oficial.</p></div>
+    <div><h3><a href="/noticias">Notícias</a></h3><p>Os lançamentos da CoopSun e o que sai de oficial sobre energia solar e mercado elétrico, num feed só.</p></div>
+    <div><h3><a href="/produtos">Produtos que a gente indica</a></h3><p>Equipamentos elétricos e ferramentas com os nossos links de afiliado do Mercado Livre — só links verificados, marcados como publicidade.</p></div>
+   </div>
+  </section>
+
+  <section className="public-section">
    <h2>Novidades e produções</h2>
    <p>Vídeos e carrosséis já publicados pela CoopSun — cada link abre o conteúdo original.</p>
    <div className="public-hub">
@@ -67,7 +77,7 @@ export default function Home(){
 
   <footer className="public-footer">
    <p><strong>CoopSun Energia Solar</strong> · Ananindeua e Grande Belém · WhatsApp (91) 98888-1609</p>
-   <p><a href="/simulador">Análise Gratuita</a> · <a href="/cadastro">Cadastre-se</a> · <a href="/app">Área interna</a></p>
+   <p><a href="/simulador">Análise Gratuita</a> · <a href="/cadastro">Cadastre-se</a> · <a href="/estudo">Aprenda energia solar</a> · <a href="/noticias">Notícias</a> · <a href="/produtos">Produtos</a> · <a href="/app">Área interna</a></p>
   </footer>
  </main>;
 }
