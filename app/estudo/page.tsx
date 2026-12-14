@@ -15,7 +15,7 @@ export const metadata:Metadata={
 // (Planalto, ANEEL) — fontes em docs/area-estudo-fontes.md — e o
 // glossário de termos e siglas em tom de pergunta, como quem abre a
 // conta com a pessoa ("Você sabe o que é CIP? Você sabe o que é PIS?
-// Você sabe o que é PASEP? Você sabe o que é GD? GD II?") — fontes em
+// Você sabe o que é GD? GD II?") — fontes em
 // docs/glossario-escola-fontes.md. Não promete efeito da Hora Certa; o
 // ECR não entra (estimativa preliminar).
 export default function EstudoPage(){

@@ -1,8 +1,8 @@
 // Glossário da Escola CoopSun — termos e siglas em tom de pergunta, como
 // quem abre a conta com a pessoa: "Você sabe o que você paga hoje na sua
 // conta de energia? Você sabe o que é CIP? Você sabe o que é PIS? Você
-// sabe o que é PASEP? Você sabe o que é GD? GD II?" Cada entrada responde
-// a uma dessas perguntas, para tirar TODA a dúvida do cliente.
+// sabe o que é GD? GD II?" Cada entrada responde a uma dessas perguntas,
+// para tirar TODA a dúvida do cliente.
 // Regras duras: cada definição verificada em fonte oficial antes de
 // publicar (fontes em docs/glossario-escola-fontes.md); nunca inventar
 // definição, número ou regra; só números reais e anonimizados já
@@ -27,7 +27,7 @@ export type GlossaryEntry = {
 };
 
 export const GLOSSARY_INTRO_QUESTIONS =
- 'Você sabe o que você paga hoje na sua conta de energia? Você sabe o que é CIP? Você sabe o que é PIS? Você sabe o que é PASEP? Você sabe o que é GD? GD II?';
+ 'Você sabe o que você paga hoje na sua conta de energia? Você sabe o que é CIP? Você sabe o que é PIS? Você sabe o que é GD? GD II?';
 
 export const BILL_FOUR_PARTS = [
  {part: 'Energia (TE)', what: 'o que você consumiu: a energia gerada nas usinas.'},
@@ -131,22 +131,9 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
    'É uma contribuição federal das empresas privadas (Lei Complementar 7/1970), administrada pela Caixa Econômica Federal. Na conta de luz, o PIS vem embutido no preço da energia, junto com a COFINS e o ICMS. A arrecadação financia o seguro-desemprego e o abono salarial (Constituição, art. 239).',
   whereOnBill: 'No quadro de tributos da conta, na linha "PIS".',
   example:
-   'A distribuidora é empresa privada, por isso recolhe PIS. O PASEP, parecido com o PIS, é dos servidores públicos e não aparece na sua conta.',
+   'A distribuidora é empresa privada, por isso recolhe PIS.',
   category: 'conta',
   source: 'LC 7/1970; CF/1988, art. 239; MME, "Tributos cobrados na conta de energia".',
- },
- {
-  id: 'pasep',
-  term: 'PASEP',
-  fullName: 'Programa de Formação do Patrimônio do Servidor Público',
-  question: 'Você sabe o que é PASEP?',
-  answer:
-   'É o "irmão" do PIS para os servidores públicos (Lei Complementar 8/1970). O PIS é dos trabalhadores de empresas privadas e é pago pela Caixa; o PASEP é dos servidores públicos e é pago pelo Banco do Brasil. Os dois foram unificados em 1975 e, desde a Constituição de 1988, a arrecadação financia o seguro-desemprego e o abono salarial. Atenção: o PASEP não aparece na sua conta de luz. Na fatura residencial, a linha é "PIS", porque a distribuidora é empresa privada. Quando alguém fala "PIS/PASEP", está falando da mesma contribuição federal.',
-  whereOnBill: 'Não aparece na conta de luz residencial. O que aparece é o PIS.',
-  example:
-   'Um servidor público recebe o abono salarial pelo PASEP (Banco do Brasil); um trabalhador de empresa privada recebe pelo PIS (Caixa).',
-  category: 'conta',
-  source: 'LC 8/1970; LC 26/1975 (unificação); CF/1988, art. 239.',
  },
  {
   id: 'cofins',

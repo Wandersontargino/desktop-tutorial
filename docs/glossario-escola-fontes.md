@@ -121,24 +121,18 @@ Verificado nessa página:
   tarifa sem tributos. Nenhuma alíquota estadual específica é afirmada
   no glossário — cada estado fixa a sua.
 
-## PIS, PASEP e COFINS — as leis
+## PIS e COFINS — as leis
 
 - **PIS** — Programa de Integração Social, LC 7/1970: trabalhadores
   da iniciativa privada, administrado pela Caixa Econômica Federal.
-- **PASEP** — Programa de Formação do Patrimônio do Servidor Público,
-  LC 8/1970: servidores públicos, administrado pelo Banco do Brasil.
-- **Unificação** — LC 26/1975: a partir do exercício financeiro de
-  1976, PIS e PASEP foram unificados sob a denominação "PIS-PASEP".
-- **CF/1988, art. 239**: a arrecadação do PIS e do PASEP passou a
+- **CF/1988, art. 239**: a arrecadação do PIS passou a
   financiar o seguro-desemprego e o abono salarial (via FAT — Fundo
   de Amparo ao Trabalhador), e pelo menos 40% vai para o BNDES.
 - **COFINS** — Contribuição para o Financiamento da Seguridade Social,
   LC 70/1991.
 - **O que aparece na conta**: a fatura residencial traz as linhas
-  "PIS" e "COFINS" no quadro de tributos. O PASEP não aparece na
-  conta de luz residencial, porque a distribuidora é empresa privada
-  e recolhe PIS. Fonte da distinção: LC 7/1970 e LC 8/1970 (público
-  de cada programa) e a página do MME citada acima.
+  "PIS" e "COFINS" no quadro de tributos. Fonte: LC 7/1970 e a
+  página do MME citada acima.
 
 ## CIP / COSIP — iluminação pública
 
@@ -232,5 +226,6 @@ dado pessoal (sem nome, CPF, endereço, UC, conta contrato):
 Nova entrada ou correção: verificar a afirmação na fonte oficial
 ANTES de editar `lib/glossary.ts`, registrar a fonte aqui, e manter
 o teste de `tests/glossary.test.mjs` passando (nenhuma afirmação
-proibida; Fio B com fórmula e exemplo real; PASEP com o esclarecimento
-de que não aparece na conta residencial).
+proibida; Fio B com fórmula e exemplo real). PASEP removido do
+glossário em 14/12/2026 a pedido do Wanderson (não tem a ver com a
+conta de luz) — não reintroduzir.
