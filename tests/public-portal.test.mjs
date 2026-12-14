@@ -295,7 +295,7 @@ test('estudo: 4 tópicos, só links do hub verificado, nenhuma afirmação proib
  assert.equal(hora.productions.length,0,'Hora Certa sem produção da CoopSun — sem link forçado');
 });
 
-test('notícias: feed com título, resumo, fonte, data e link; nada inventado; "7 coisas" fora até confirmar',()=>{
+test('notícias: feed com título, resumo, fonte, data e link; nada inventado; "7 coisas" dentro após a confirmação',()=>{
  assert.ok(NEWS_ITEMS.length>=8);
  for(const item of NEWS_ITEMS){
   assert.ok(item.title.length>0&&item.summary.length>0&&item.source.length>0);
@@ -303,7 +303,11 @@ test('notícias: feed com título, resumo, fonte, data e link; nada inventado; "
   assert.ok(/^https:\/\//.test(item.url));
   if(item.kind==='coopsun')assert.ok(VERIFIED_HUB_URLS.has(item.url),`notícia da CoopSun fora do hub: ${item.url}`);
  }
- assert.equal(NEWS_ITEMS.some(i=>/7 coisas/i.test(i.title)),false,'"7 coisas" só entra depois da publicação confirmada');
+ const sete=NEWS_ITEMS.find(i=>/7 coisas/i.test(i.title));
+ assert.ok(sete,'"7 coisas" no feed após a publicação confirmada em 14/12 18:00');
+ assert.equal(sete.kind,'coopsun');
+ assert.equal(sete.url,'https://www.instagram.com/reel/Dg4xhuVsPpJ/');
+ assert.equal(sete.date,'14/12/2026');
  const feed=newsFeed();
  const key=(d)=>{const [dd,mm,yyyy]=d.split('/');return `${yyyy}-${mm}-${dd}`;};
  for(let i=1;i<feed.length;i++)assert.ok(key(feed[i-1].date)>=key(feed[i].date),'feed ordenado do mais recente ao mais antigo');

@@ -2,8 +2,8 @@
 // fonte + data + link), só sobre energia solar e mercado elétrico.
 //
 // REGRAS DURAS: (1) notícias da CoopSun: SÓ links de VERIFIED_HUB_URLS —
-// o Reel "7 coisas que uma IA faz pela CoopSun" (agendado 14/12 18:00) NÃO
-// entra até a publicação ser confirmada; (2) notícias externas: SÓ notícias
+// o Reel "7 coisas que uma IA faz pela CoopSun" entrou em 14/12/2026,
+// depois da publicação confirmada às 18:00; (2) notícias externas: SÓ notícias
 // reais, verificadas na fonte, com título, resumo, fonte, data e link —
 // nunca inventar manchete, data ou link. Os itens entram por data, do mais
 // recente ao mais antigo. Manutenção em docs/noticias-manutencao.md.
@@ -31,6 +31,7 @@ function externa(id:string,label:string,title:string,summary:string,source:strin
 }
 
 export const NEWS_ITEMS:NewsItem[]=[
+ coopsun('7-coisas-ia','Instagram · Reel','7 coisas que uma IA faz pela CoopSun','Sete coisas que uma IA faz pela CoopSun — do atendimento à simulação — com o placar honesto: zero leads, zero propostas enviadas, zero vendas.','14/12/2026','https://www.instagram.com/reel/Dg4xhuVsPpJ/'),
  coopsun('prova-real','Instagram · Carrossel','Prova real: a conta antes e depois do solar','Serviço real da CoopSun, com as contas de verdade — peça 1 da série "Conta real, número real": 16 módulos limpos e a conta antes e depois.','14/12/2026','https://www.instagram.com/p/Dg71mFSkRLb/'),
  coopsun('ar24h-facebook','Facebook · Reel','Ar ligado 24h: quantas placas seguram essa conta?','Ar de 12.000 BTUs ligado o dia todo: quantas placas seguram essa conta? Espelho do Reel no Facebook da CoopSun.','14/12/2026','https://www.facebook.com/reel/2038506273503100'),
  coopsun('curiosidades-1a','Instagram · Reel','Curiosidades: R$ 9,55 por mês para ficar desligado','Quanto custa deixar os aparelhos em stand-by — e o que fazer a respeito. Com link de afiliado da tomada inteligente no comentário fixado.','14/12/2026','https://www.instagram.com/reel/Dg7ueY_AiEh/'),
