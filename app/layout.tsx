@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { MessageCircle } from "lucide-react";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -17,7 +18,19 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pt-BR">
-      <body className="antialiased">{children}</body>
+      <body className="antialiased">
+        {children}
+        <a
+          className="whatsapp-float"
+          href="https://wa.me/5591988881609?text=Ol%C3%A1%2C%20CoopSun!%20Quero%20conversar%20sobre%20energia%20solar."
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Falar com a CoopSun no WhatsApp"
+          title="Falar com a CoopSun no WhatsApp"
+        >
+          <MessageCircle size={26} />
+        </a>
+      </body>
     </html>
   );
 }

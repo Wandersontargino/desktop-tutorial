@@ -1,19 +1,23 @@
 'use client';
-import {Sun,Printer,PanelTop,Zap,ShieldCheck} from 'lucide-react';
+import {Sun,Printer,PanelTop,Zap,ShieldCheck,MessageCircle} from 'lucide-react';
 import {money,num,calculate,type SolarInput} from '@/lib/solar';
+import {whatsappUrl,proposalShareText} from '@/lib/whatsapp-share';
 import {commercialModel,ResultSummary,ProjectBillTable,EnergyChart,RecoveryChart,SolarCoverArt,RealBillComparison} from './proposal-visuals';
 import FinancingOptions from './financing-options';
 type Brand={company:string;tagline:string;representative:string;phone:string;email:string;cnpj?:string};
 // Apresentação pública somente-leitura. Recebe a proposta já saneada no servidor
 // (sem custos internos, margem, comissão nem identificadores do cliente).
 export default function PublicProposal({p,settings,code,date,updatedAt}:{p:SolarInput;settings:Brand;code:string;date:string;updatedAt?:string}){
- const c=calculate(p),t=p.proposalDetails,{reference,today}=commercialModel(p);
+ const c=calculate(p),t=p.proposalDetails,{x,reference,today}=commercialModel(p);
  const when=new Date(date).toLocaleDateString('pt-BR',{timeZone:'America/Fortaleza'}),valid=new Date(date);valid.setDate(valid.getDate()+p.validity);
  const updated=updatedAt?new Date(updatedAt).toLocaleDateString('pt-BR',{timeZone:'America/Fortaleza'}):null;
  return <main className="public-proposal">
   <header className="public-proposal-header">
    <span><Sun size={22}/>{settings.company}</span>
-   <button className="btn secondary small" onClick={()=>window.print()}><Printer size={15}/>Imprimir / salvar PDF</button>
+   <div className="button-row">
+    <a className="btn whatsapp small" href={whatsappUrl(proposalShareText({client:p.client,code,billWithSolar:x.after,monthlySavings:c.monthlySavings,investment:c.price,kwp:c.kwp,modules:c.modules,partial:x.partial}))} target="_blank" rel="noreferrer"><MessageCircle size={15}/>Enviar proposta no WhatsApp</a>
+    <button className="btn secondary small" onClick={()=>window.print()}><Printer size={15}/>Imprimir / salvar PDF</button>
+   </div>
   </header>
   <section className="card section-card public-proposal-hero">
    <div>

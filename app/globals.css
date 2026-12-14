@@ -150,3 +150,13 @@ body{background:radial-gradient(ellipse at 92% 0,#e3edff 0,transparent 48%),var(
 .login-card h1{font-size:20px;letter-spacing:-.4px}
 .login-card p{color:var(--muted);font-size:13px}
 .login-card small{color:var(--muted);font-size:11px;line-height:1.5}
+
+/* Compartilhar no WhatsApp (simulação e proposta) */
+.btn.whatsapp{background:#25d366;color:#fff;box-shadow:0 3px 6px #10244520}
+.btn.whatsapp:hover{background:#1da851}
+.whatsapp-float{position:fixed;right:18px;bottom:18px;z-index:70;width:56px;height:56px;border-radius:50%;background:#1e88e5;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(30,136,229,.45)}
+.whatsapp-float:hover{background:#1565c0}
+.whatsapp-share{display:grid;gap:14px}
+.whatsapp-share .summary-list>div{padding:10px 0}
+.whatsapp-share .button-row{margin-top:4px}
+@media print{.whatsapp-float{display:none!important}.whatsapp-share{display:none!important}}
