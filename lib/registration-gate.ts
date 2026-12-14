@@ -40,3 +40,31 @@ export function markRegistered(storage:Pick<MarkerStorage,'setItem'>|null|undefi
   // cadastro em si já foi registrado no servidor; nada se perde.
  }
 }
+
+export const REGISTRATION_NAME_KEY='coopsun_registrado_nome';
+
+/**
+ * Guarda o nome informado no cadastro, neste navegador, para identificar a
+ * mensagem no WhatsApp (a mensagem gerada traz o nome de quem se cadastrou).
+ * É o dado da própria pessoa, no aparelho dela — o cadastro em si já foi
+ * registrado no servidor como lead.
+ */
+export function rememberRegisteredName(storage:Pick<MarkerStorage,'setItem'>|null|undefined,name:string):void{
+ try{
+  const value=name.trim().slice(0,300);
+  if(!value)return;
+  storage?.setItem(REGISTRATION_NAME_KEY,value);
+ }catch{
+  // Sem o nome guardado, o campo do resumo continua vazio — nada se perde.
+ }
+}
+
+/** Nome guardado no cadastro, ou null quando não há. */
+export function registeredName(storage:Pick<MarkerStorage,'getItem'>|null|undefined):string|null{
+ try{
+  const value=storage?.getItem(REGISTRATION_NAME_KEY)?.trim();
+  return value?value.slice(0,300):null;
+ }catch{
+  return null;
+ }
+}

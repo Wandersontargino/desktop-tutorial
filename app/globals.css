@@ -184,3 +184,7 @@ body{background:radial-gradient(ellipse at 92% 0,#e3edff 0,transparent 48%),var(
 .public-result{display:grid;gap:14px}
 @media(max-width:760px){.public-hero h1{font-size:27px}.public-cards{grid-template-columns:1fr}.public-hero{padding:20px 16px}}
 @media print{.public-page .whatsapp-float{display:none!important}}
+
+.conversion-explainer{border:1px solid #e4ecfb;background:#f7fafd;border-radius:12px;padding:14px 16px;display:grid;gap:8px}
+.conversion-explainer h4{font-size:12px;color:#2d5ea9;font-weight:750}
+.conversion-explainer p{font-size:11px;line-height:1.65;color:#334e69}

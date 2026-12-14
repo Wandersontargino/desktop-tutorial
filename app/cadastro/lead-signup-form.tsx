@@ -2,7 +2,8 @@
 import {useState} from 'react';
 import {MessageCircle} from 'lucide-react';
 import {PUBLIC_LEAD_INTERESTS,PUBLIC_LEAD_INTEREST_LABELS,type PublicLeadInterest} from '@/lib/public-lead';
-import {markRegistered} from '@/lib/registration-gate';
+import {markRegistered,rememberRegisteredName} from '@/lib/registration-gate';
+import {whatsappUrl} from '@/lib/whatsapp-share';
 
 // Formulário de cadastro de lead — captura, não conta de usuário: sem senha,
 // sem login, sem área. Depois do cadastro, o visitante segue para o simulador
@@ -15,7 +16,7 @@ import {markRegistered} from '@/lib/registration-gate';
 // tela de "Cadastro registrado"). Em ambos os casos o sucesso grava o
 // marcador `coopsun_registrado` no navegador, para o visitante ir direto à
 // ferramenta nas próximas visitas.
-export default function LeadSignupForm({prefillBillValue='',prefillCity='',onRegistered}:{prefillBillValue?:string;prefillCity?:string;onRegistered?:()=>void}){
+export default function LeadSignupForm({prefillBillValue='',prefillCity='',onRegistered}:{prefillBillValue?:string;prefillCity?:string;onRegistered?:(name:string)=>void}){
  const [name,setName]=useState('');
  const [phone,setPhone]=useState('');
  const [city,setCity]=useState(prefillCity);
@@ -34,18 +35,25 @@ export default function LeadSignupForm({prefillBillValue='',prefillCity='',onReg
    if(!r.ok)throw new Error(d.error||'Não foi possível registrar o cadastro.');
    setStatus('ok');
    // Cadastro concluído: marca este navegador para ir direto à ferramenta
-   // nas próximas visitas (portão de funil, não autenticação).
-   markRegistered(typeof localStorage!=='undefined'?localStorage:undefined);
-   if(onRegistered)onRegistered();
+   // nas próximas visitas (portão de funil, não autenticação) e guarda o
+   // nome informado, para a mensagem no WhatsApp chegar identificada.
+   const storage=typeof localStorage!=='undefined'?localStorage:undefined;
+   rememberRegisteredName(storage,name);
+   markRegistered(storage);
+   if(onRegistered)onRegistered(name.trim());
   }catch(e){setStatus('error');setError(e instanceof Error?e.message:'Não foi possível registrar o cadastro.');}
  }
+
+ // Texto do WhatsApp da tela de sucesso: com o nome de quem se cadastrou,
+ // para a mensagem chegar identificada; sem nome, segue o texto genérico.
+ const registeredWaText=`Olá, CoopSun!${name.trim()?` Meu nome é ${name.trim()}.`:''} Acabei de me cadastrar e quero conversar sobre energia solar.`;
 
  if(status==='ok')return <section className="card section-card" aria-label="Cadastro registrado">
   <h3>Cadastro registrado. Obrigado!</h3>
   <p>A CoopSun vai entrar em contato no seu WhatsApp. Enquanto isso, você já pode:</p>
   <div className="button-row">
    <a className="btn primary" href="/simulador">Fazer a Análise Gratuita da conta</a>
-   <a className="btn whatsapp" href="https://wa.me/5591988881609?text=Ol%C3%A1%2C%20CoopSun!%20Acabei%20de%20me%20cadastrar%20e%20quero%20conversar%20sobre%20energia%20solar." target="_blank" rel="noreferrer"><MessageCircle size={16}/>Falar no WhatsApp</a>
+   <a className="btn whatsapp" href={whatsappUrl(registeredWaText)} target="_blank" rel="noreferrer"><MessageCircle size={16}/>Falar no WhatsApp</a>
   </div>
  </section>;
 

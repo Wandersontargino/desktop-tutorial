@@ -181,7 +181,7 @@ test('simulador público: valor inválido é rejeitado sem inventar número',()=
 // O portão é de funil, não de segurança: o marcador vive só no navegador
 // (localStorage `coopsun_registrado`); a área privada continua sendo a única
 // parte com autenticação de verdade.
-import {isRegistered,markRegistered,REGISTRATION_MARKER_KEY} from '../lib/registration-gate.ts';
+import {isRegistered,markRegistered,REGISTRATION_MARKER_KEY,rememberRegisteredName,registeredName} from '../lib/registration-gate.ts';
 import {readFileSync} from 'node:fs';
 
 class FakeStorage{
@@ -207,6 +207,27 @@ test('portão: marcador com outro valor não registra; storage ausente ou quebra
  assert.equal(isRegistered({getItem(){throw new Error('sem storage');}}),false);
  assert.doesNotThrow(()=>markRegistered(null));
  assert.doesNotThrow(()=>markRegistered({setItem(){throw new Error('sem storage');}}));
+});
+
+test('portão: nome do cadastro é guardado e volta para o campo do resumo (mensagem identificada)',()=>{
+ const storage=new FakeStorage();
+ assert.equal(registeredName(storage),null);
+ rememberRegisteredName(storage,'  Maria da Silva  ');
+ assert.equal(registeredName(storage),'Maria da Silva');
+ assert.equal(registeredName(null),null);
+ const empty=new FakeStorage();
+ rememberRegisteredName(empty,'   ');
+ assert.equal(registeredName(empty),null);
+ assert.equal(registeredName({getItem(){throw new Error('sem storage');}}),null);
+ assert.doesNotThrow(()=>rememberRegisteredName(null,'Maria'));
+ assert.doesNotThrow(()=>rememberRegisteredName({setItem(){throw new Error('sem storage');}},'Maria'));
+ // Fiação: o formulário devolve o nome ao pai e o simulador o põe no campo do resumo.
+ const simulator=readFileSync(new URL('../app/simulador/public-simulator.tsx',import.meta.url),'utf8');
+ const form=readFileSync(new URL('../app/cadastro/lead-signup-form.tsx',import.meta.url),'utf8');
+ assert.ok(form.includes('rememberRegisteredName'),'formulário guarda o nome do cadastro');
+ assert.ok(form.includes('onRegistered(name'),'formulário devolve o nome ao pai');
+ assert.ok(simulator.includes('registeredName'),'simulador lê o nome guardado');
+ assert.ok(simulator.includes('setName(signedName'),'simulador põe o nome do cadastro no campo do resumo');
 });
 
 test('portão: o marcador é o mesmo usado pelo simulador e pelo formulário de cadastro',()=>{

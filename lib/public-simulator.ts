@@ -21,6 +21,17 @@ export type PublicSimulationInput={
  city?:string;
 };
 
+export type PublicSimulationConversion={
+ /** Tarifa de referência com tributos (R$/kWh). */
+ tariff:number;
+ /** Valor da energia na conta atual: consumo × tarifa (tarifa já com tributos). */
+ energyValue:number;
+ /** CIP da faixa do consumo (iluminação pública) na conta atual. */
+ cipValue:number;
+ /** Fio B médio mensal no primeiro ano com solar (R$/mês). */
+ fioBMonthly:number;
+};
+
 export type PublicSimulation={
  billValue:number;
  consumptionKwh:number;
@@ -30,6 +41,8 @@ export type PublicSimulation={
  monthlyGenerationKwh:number;
  billWithSolar:number;
  monthlySavings:number;
+ /** Decomposição da conta atual em linguagem simples (só valores do cálculo). */
+ conversion:PublicSimulationConversion;
  /** Sempre true no simulador público: tarifa/Fio B a conferir na fatura. */
  partial:true;
  warnings:string[];
@@ -49,6 +62,19 @@ export function simulatePublicBill(input:PublicSimulationInput):PublicSimulation
  };
  const draft=draftProposalFromLead(lead,new Date().toISOString());
  const c=calculate(draft);
+ // Conversão conta → kWh em linguagem simples (caso 1.500 kWh verificado
+ // 14/12/2026: R$ 2.168,39 → 1.500 kWh = R$ 1.990,18 de energia +
+ // R$ 178,21 de CIP). Só valores que o cálculo já produz: a energia é o
+ // consumo exibido × tarifa (já com tributos); a CIP é a média antes do
+ // solar; o Fio B é a média mensal do ano 1 com solar.
+ const avg=(values:number[])=>values.reduce((s,v)=>s+v,0)/values.length;
+ const consumptionShown=round2(c.avgConsumption);
+ const conversion:PublicSimulationConversion={
+  tariff:draft.tariff,
+  energyValue:round2(consumptionShown*draft.tariff),
+  cipValue:round2(avg(c.bills.map((b)=>b.cipBefore))),
+  fioBMonthly:round2((c.annual[1]?.fioCost??0)/12),
+ };
  return {
   billValue:round2(billValue),
   consumptionKwh:round2(c.avgConsumption),
@@ -58,6 +84,7 @@ export function simulatePublicBill(input:PublicSimulationInput):PublicSimulation
   monthlyGenerationKwh:round2(c.monthlyGeneration),
   billWithSolar:round2(c.after),
   monthlySavings:round2(c.monthlySavings),
+  conversion,
   partial:true,
   warnings:c.warnings,
  };

@@ -4,7 +4,7 @@ import {MessageCircle,RotateCcw} from 'lucide-react';
 import {money,num} from '@/lib/solar';
 import {simulatePublicBill,type PublicSimulation} from '@/lib/public-simulator';
 import {whatsappUrl,simulationShareText} from '@/lib/whatsapp-share';
-import {isRegistered,markRegistered} from '@/lib/registration-gate';
+import {isRegistered,markRegistered,registeredName} from '@/lib/registration-gate';
 import LeadSignupForm from '../cadastro/lead-signup-form';
 
 // Simulador público — "Análise Gratuita da sua conta".
@@ -32,7 +32,14 @@ export default function PublicSimulator({compact=false}:{compact?:boolean}){
  const [name,setName]=useState('');
  const [registered,setRegistered]=useState(false);
  const [showGate,setShowGate]=useState(false);
- useEffect(()=>{setRegistered(isRegistered(typeof localStorage!=='undefined'?localStorage:undefined));},[]);
+ useEffect(()=>{
+  const storage=typeof localStorage!=='undefined'?localStorage:undefined;
+  setRegistered(isRegistered(storage));
+  // Nome informado no cadastro: pré-preenche o campo do resumo, para a
+  // mensagem no WhatsApp chegar identificada (o visitante pode editar ou apagar).
+  const stored=registeredName(storage);
+  if(stored)setName(stored);
+ },[]);
 
  function runSimulation(){
   setError('');
@@ -54,10 +61,13 @@ export default function PublicSimulator({compact=false}:{compact?:boolean}){
   setShowGate(true);
  }
 
- function handleRegistered(){
+ function handleRegistered(signedName?:string){
   markRegistered(typeof localStorage!=='undefined'?localStorage:undefined);
   setRegistered(true);
   setShowGate(false);
+  // Nome do cadastro vai para o campo do resumo — a mensagem no WhatsApp
+  // sai identificada sem o visitante digitar de novo.
+  if(signedName?.trim())setName(signedName.trim());
   runSimulation();
  }
 
@@ -81,6 +91,14 @@ export default function PublicSimulator({compact=false}:{compact?:boolean}){
     <div><span>Geração média estimada</span><b>{num(result.monthlyGenerationKwh,2)} kWh/mês</b></div>
     <div><span>Conta estimada com solar</span><b>Estimativa · {money(result.billWithSolar)}/mês</b></div>
     <div><span>Economia estimada</span><b>Até {money(result.monthlySavings)}/mês</b></div>
+   </div>
+   <div className="conversion-explainer" aria-label="Como a sua conta vira quilowatt">
+    <h4>Como a sua conta vira quilowatt</h4>
+    <p>Você paga <b>{money(result.billValue)}</b> por mês. Isso equivale a cerca de <b>{num(result.consumptionKwh,2)} kWh</b>.</p>
+    <p>Desse valor, <b>{money(result.conversion.energyValue)}</b> é energia: {num(result.consumptionKwh,2)} kWh × R$ {num(result.conversion.tariff,6)}, tarifa já com ICMS, PIS e COFINS.</p>
+    <p>E <b>{money(result.conversion.cipValue)}</b> é a CIP, a contribuição de iluminação pública da sua cidade.</p>
+    <p>Com solar, a conta estimada cai para <b>{money(result.billWithSolar)}/mês</b>. Nela, em média <b>{money(result.conversion.fioBMonthly)}/mês</b> é o Fio B sobre a energia compensada.</p>
+    <p className="hint">Valores estimados a partir da simulação. A confirmar na vistoria e na fatura.</p>
    </div>
    <p className="hint">Projeção parcial: há parcelas (Fio B e tributos) ainda a conferir na fatura. Valores estimados a partir da simulação — a confirmar na vistoria e na fatura. Tarifa efetiva de referência R$ 1,326789/kWh (Equatorial Pará); Fio B 2026 60%, 2027 75%, 2028 90%.</p>
    <label className="field"><span>Seu nome (opcional, vai junto na mensagem)</span><input value={name} onChange={e=>setName(e.target.value)} placeholder="Como a CoopSun pode te chamar?" maxLength={300}/></label>

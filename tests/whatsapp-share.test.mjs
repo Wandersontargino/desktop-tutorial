@@ -43,6 +43,11 @@ test('resumo da simulação omite nome e cidade quando não informados e marca p
  assert.match(partial,/Projeção parcial: há parcelas \(Fio B e tributos\) ainda a conferir\./);
 });
 
+test('resumo da simulação e da proposta omitem nome em branco (só espaços)',()=>{
+ assert.doesNotMatch(simulationShareText({...simulation,name:'   '}),/Nome:/);
+ assert.doesNotMatch(proposalShareText({...proposal,client:'   '}),/Cliente:/);
+});
+
 test('resumo da proposta traz cliente, sistema, conta, economia e investimento',()=>{
  const text=proposalShareText(proposal);
  assert.match(text,/Proposta: CS-2026-ABC12345/);
