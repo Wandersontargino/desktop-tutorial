@@ -47,6 +47,42 @@ test('projeto de ampliação usa a demanda remanescente da amostra e preserva as
  const p=buildProjectFromBill(bills[2],solarText,'tres-contas.pdf',{...options,bills}),c=calculate(p);
  assert.equal(p.projectMode,'expansion');assert.equal(p.isSimulation,true);assert.equal(p.billAnalyses.length,3);assert.equal(c.avgConsumption,700);assert.equal(p.monthlyConsumption[3],300);assert.equal(p.monthlyConsumption[7],1100);assert.equal(p.monthlyConsumption[0],700);assert.equal(p.existingGenerationMonthly,0);assert.equal(p.selfUse,0);assert.equal(inputSchema.safeParse(p).success,true);assert.ok(c.generation.every((g,i)=>g>=c.consumption[i]*1.2));
 });
+// Conta GD2 100% compensada (perfil numérico da fatura 10/2026 verificada
+// ao vivo em 14/12/2026): consumo da rede 1015 kWh, compensada 999,28 kWh,
+// injetada 944 kWh, energia ainda cobrada 0 kWh, total R$ 569,25, CIP
+// R$ 142,52, Fio B R$ 288,68. Cliente fictício; só o perfil é real.
+const gd2ZeroText=`GRUPO DE TENSAO: B SUBGRUPO: B1 TIPO DE FORNECIMENTO: TRIFASICO
+CLASSIFICACAO: RESIDENCIAL PLENO
+CLIENTE FICTICIO GD2
+CPF: ***.111.11*-**
+RUA DE TESTE, 1
+CEP: 00000-000 - ANANINDEUA - PA
+23/09/2026  24/10/2026  32  24/10/2026
+9.999.888.777-66
+10/2026  01/11/2026  R$ 569,25
+Consumo (kWh)  0  1,326789  0,000000  0,00  0,00  0,00
+Consumo Compensado (kWh)  999,28  0,935700  0,750000  0,00  0,00  935,02
+Energia Ativa Injetada (kWh)  944  0,935700  0,750000  0,00  0,00  -935,02
+Parc. Inj. S / Desc. - GD 2  999,28  0,288888  0,00  0,00  288,68
+Adicional Bandeira  0,00  0,00  0,00
+Cip-Ilum Pub Pref Munic  142,52
+99999999999 Consumo ATIVO TOTAL 10.000 11.015 1,00 1.015 kWh
+99999999999 Energia Injetada ATIVO TOTAL 5.000 5.944 1,00 944 kWh`;
+const gd2ZeroBill=()=>{const b=parseBill(gd2ZeroText,'conta-gd2-10-2026.pdf');b.client='Cliente Fictício GD2';return b;};
+test('conta GD2 100% compensada importa sem erro de validação, com base no consumo da rede',()=>{
+ const b=gd2ZeroBill();
+ assert.equal(b.hasSolar,true);assert.equal(b.solar.gridRegime,'GD2');assert.equal(b.consumption,1015);assert.equal(b.solar.gridConsumption,1015);assert.equal(b.solar.compensated,999.28);assert.equal(b.solar.injected,944);assert.equal(b.solar.billedConsumption,0);assert.equal(b.total,569.25);assert.equal(b.lighting,142.52);
+ for(const useHistory of [true,false]){
+  const p=buildProjectFromBill(b,gd2ZeroText,'conta-gd2-10-2026.pdf',{...options,useHistory,bills:[b]});
+  assert.equal(p.projectMode,'expansion');assert.equal(p.consumption,1015);assert.equal(p.billConsumption,1015);assert.equal(p.monthlyConsumption[9],1015);assert.equal(calculate(p).avgConsumption,1015);
+  assert.equal(inputSchema.safeParse(p).success,true);
+ }
+});
+test('mês 100% compensado numa amostra com remanescente mantém o zero daquele mês',()=>{
+ const bills=[bill(),bill(),bill()];[0,700,1100].forEach((k,i)=>{bills[i].reference=['04/2026','06/2026','08/2026'][i];bills[i].solar.billedConsumption=k;});
+ const p=buildProjectFromBill(bills[2],solarText,'tres-contas.pdf',{...options,bills});
+ assert.equal(calculate(p).avgConsumption,600);assert.equal(p.monthlyConsumption[3],0);assert.equal(p.monthlyConsumption[5],700);assert.equal(p.monthlyConsumption[7],1100);assert.equal(inputSchema.safeParse(p).success,true);
+});
 test('novo projeto não herda dados de outro cliente e exige dados reais mínimos',()=>{
  const p=project();assert.equal(p.clientId,'');assert.equal(p.loads.length,0);assert.equal(p.costsConfirmed,false);assert.equal(p.tariffConfirmed,false);assert.equal(p.hspConfirmed,false);assert.throws(()=>buildProjectFromBill({...bill(),consumption:0},'', '',options),/consumo/);assert.throws(()=>buildProjectFromBill({...bill(),client:''},'', '',options),/titular/);assert.equal(fullDocument('***.111.11*-**'),'');
  assert.deepEqual(recentHistory({...bill(),history:[{period:'2026-01',kwh:100}]}),[]);

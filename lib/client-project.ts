@@ -21,8 +21,17 @@ export function buildProjectFromBill(bill:BillReading,text:string,fileName:strin
  const expansion=!!bill.hasSolar&&!!bill.solar;
  const samples=options.useHistory?bills.filter(b=>b.hasSolar&&b.solar):[bill];
  const remainingMean=expansion?samples.reduce((sum,b)=>sum+(b.solar?.billedConsumption||0),0)/Math.max(1,samples.length):bill.consumption;
- const history=options.useHistory&&!expansion?recentHistory(bill):[],monthly=Array(12).fill(expansion?remainingMean:bill.consumption);
- if(expansion&&options.useHistory)samples.forEach(b=>{const m=b.reference.match(/^(\d{2})[/-](\d{4})$/);if(m)monthly[Number(m[1])-1]=b.solar!.billedConsumption;});
+ // Conta GD2 100% compensada: a energia ainda cobrada é zero em todas as
+ // faturas da amostra, mas o consumo da rede é maior que zero. Sem base, o
+ // rascunho nasceria com consumo zero e a validação rejeitaria a importação
+ // ("consumption: Number must be greater than or equal to 1"). Nesse caso
+ // usa o consumo da rede (faturado) como base de dimensionamento; a
+ // ampliação continua sendo sobre a demanda observada, sem inventar consumo.
+ const gridOf=(b:BillReading)=>b.solar?.gridConsumption||b.consumption||0;
+ const useGridBase=expansion&&remainingMean<=0;
+ const sizingMean=useGridBase?samples.reduce((sum,b)=>sum+gridOf(b),0)/Math.max(1,samples.length):remainingMean;
+ const history=options.useHistory&&!expansion?recentHistory(bill):[],monthly=Array(12).fill(expansion?sizingMean:bill.consumption);
+ if(expansion&&options.useHistory)samples.forEach(b=>{const m=b.reference.match(/^(\d{2})[/-](\d{4})$/);if(m)monthly[Number(m[1])-1]=useGridBase?gridOf(b):b.solar!.billedConsumption;});
  history.forEach(h=>{monthly[Number(h.period.slice(5))-1]=h.kwh;});
  const average=monthly.reduce((a,b)=>a+b,0)/12;
  const p:SolarInput={...structuredClone(DEFAULT_INPUT),client:bill.client.trim(),phone:options.phone,email:options.email,document:bill.document,city:options.city,address:bill.address,consumerUnit:bill.consumerUnit,
