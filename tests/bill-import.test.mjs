@@ -146,3 +146,75 @@ test('falha na gravação do projeto desfaz o perfil novo',async()=>{
  const db=database();db.sql.exec("CREATE TRIGGER reject_proposal BEFORE INSERT ON solar_records WHEN NEW.kind='proposal' BEGIN SELECT RAISE(ABORT,'failure'); END");
  await assert.rejects(createClientAndProject(db,'owner-a',crypto.randomUUID(),project()),/failure/);assert.equal(db.sql.prepare('SELECT COUNT(*) AS n FROM solar_records').get().n,0);
 });
+
+// --- Reprodução do defeito 14/12/2026: perfil duplicado da Gizele ---
+// O perfil original ("Simulação", última fatura 08/2025, 3 projetos) foi
+// criado pela importação da fatura 07/2025 e guarda as chaves de matching
+// vazias (CPF mascarado na conta Equatorial -> identityDocument ''; UC não
+// registrada -> consumerUnits []). A importação GD2 10/2026 traz o mesmo
+// nome, UC na leitura e CPF mascarado — e, sem fallback por nome, o servidor
+// cria um segundo perfil. Estes testes FALHAM antes da correção e PASSAM
+// depois. Nomes fictícios fora do par nome/UC; só o perfil é real.
+function seedLegacyProfile(db,overrides={}){
+ const profile={name:'GIZELE LIMA TORRES',document:'',identityDocument:'',phone:'',email:'',city:'Ananindeua • PA',address:'',consumerUnits:[],distributor:'Equatorial Pará',classification:'Residencial pleno',lastBillReference:'08/2025',lastBillTotal:1813.35,recurringBillTotal:1813.35,lastConsumption:1262,averageConsumption:1262,peakConsumption:1262,sourceFileName:'conta-08-2025.pdf',source:'bill',...overrides};
+ const id='client_legacy_gizele',now=new Date().toISOString();
+ db.sql.prepare("INSERT INTO solar_records (id,owner_id,kind,payload,revision,created_at,updated_at) VALUES (?,?,?,?,1,?,?)").run(id,'owner-a','client',JSON.stringify(profile),now,now);
+ return id;
+}
+const gd2AsGizele=()=>{const p=buildProjectFromBill(gd2ZeroBill(),gd2ZeroText,'conta-gd2-10-2026.pdf',{...options,bills:[gd2ZeroBill()]});p.client='GIZELE LIMA TORRES';return p;};
+test('DEFECTO: importação GD2 reutiliza o perfil legado sem UC/CPF pelo nome',async()=>{
+ const db=database(),legacyId=seedLegacyProfile(db);
+ const result=await createClientAndProject(db,'owner-a',crypto.randomUUID(),gd2AsGizele());
+ assert.equal(result.reusedClient,true);assert.equal(result.client.id,legacyId);
+ assert.equal(db.sql.prepare("SELECT COUNT(*) AS n FROM solar_records WHERE kind='client'").get().n,1);
+ assert.deepEqual(result.client.data.consumerUnits,['999988877766']);
+ assert.equal(result.client.data.lastBillReference,'10/2026');assert.equal(result.client.data.lastBillTotal,569.25);assert.equal(result.client.data.lastConsumption,1015);
+ assert.equal(result.proposal.data.clientId,legacyId);assert.equal(result.proposal.data.status,'Rascunho');
+});
+test('DEFECTO: importação com UC vazia reutiliza pelo nome quando o perfil tem UC',async()=>{
+ const db=database(),legacyId=seedLegacyProfile(db,{consumerUnits:['999988877766']});
+ const p=gd2AsGizele();p.consumerUnit='';
+ const result=await createClientAndProject(db,'owner-a',crypto.randomUUID(),p);
+ assert.equal(result.reusedClient,true);assert.equal(result.client.id,legacyId);
+ assert.deepEqual(result.client.data.consumerUnits,['999988877766']);
+ assert.equal(result.client.data.lastBillReference,'10/2026');
+});
+test('nome igual em dois perfis bloqueia a importação sem criar nada',async()=>{
+ const db=database();seedLegacyProfile(db);
+ // Segundo perfil com o mesmo nome (id distinto) — inserção direta:
+ db.sql.prepare("INSERT INTO solar_records (id,owner_id,kind,payload,revision,created_at,updated_at) VALUES ('client_homonimo','owner-a','client',?,1,?,?)").run(JSON.stringify({name:'Gizele Lima Torres',document:'',identityDocument:'',phone:'',email:'',city:'',address:'',consumerUnits:[],distributor:'',classification:'',lastBillReference:'',lastBillTotal:0,recurringBillTotal:0,lastConsumption:0,averageConsumption:0,peakConsumption:0,sourceFileName:'',source:'manual'}),new Date().toISOString(),new Date().toISOString());
+ await assert.rejects(createClientAndProject(db,'owner-a',crypto.randomUUID(),gd2AsGizele()),/mesmo nome/);
+ assert.equal(db.sql.prepare('SELECT COUNT(*) AS n FROM solar_records').get().n,2);
+});
+test('nome igual com CPF completo divergente bloqueia a importação',async()=>{
+ const db=database();seedLegacyProfile(db,{identityDocument:'11111111111',document:'111.111.111-11'});
+ const p=gd2AsGizele();p.document='222.222.222-22';
+ await assert.rejects(createClientAndProject(db,'owner-a',crypto.randomUUID(),p),/diverge/);
+ assert.equal(db.sql.prepare('SELECT COUNT(*) AS n FROM solar_records').get().n,1);
+});
+test('nome igual com UC divergente bloqueia a importação',async()=>{
+ const db=database();seedLegacyProfile(db,{consumerUnits:['11111111111']});
+ await assert.rejects(createClientAndProject(db,'owner-a',crypto.randomUUID(),gd2AsGizele()),/diverge/);
+ assert.equal(db.sql.prepare('SELECT COUNT(*) AS n FROM solar_records').get().n,1);
+});
+test('reutilização não regride a última fatura quando a conta importada é mais antiga',async()=>{
+ const db=database(),legacyId=seedLegacyProfile(db,{lastBillReference:'10/2026',lastBillTotal:569.25,lastConsumption:1015});
+ const p=project();p.client='GIZELE LIMA TORRES';
+ const result=await createClientAndProject(db,'owner-a',crypto.randomUUID(),p);
+ assert.equal(result.reusedClient,true);assert.equal(result.client.id,legacyId);
+ assert.equal(result.client.data.lastBillReference,'10/2026');assert.equal(result.client.data.lastBillTotal,569.25);
+});
+test('perfil novo só quando não há correspondente por UC, documento ou nome',async()=>{
+ const db=database();seedLegacyProfile(db);
+ const p=project();p.client='CLIENTE NOVO DISTINTO';p.consumerUnit='1.111.222.333-44';p.document='333.333.333-33';
+ const result=await createClientAndProject(db,'owner-a',crypto.randomUUID(),p);
+ assert.equal(result.reusedClient,false);assert.notEqual(result.client.id,'client_legacy_gizele');
+ assert.equal(db.sql.prepare("SELECT COUNT(*) AS n FROM solar_records WHERE kind='client'").get().n,2);
+});
+test('reutilização preenche o CPF completo quando o perfil legado não o tinha',async()=>{
+ const db=database(),legacyId=seedLegacyProfile(db);
+ const p=gd2AsGizele();p.document='123.456.789-09';
+ const result=await createClientAndProject(db,'owner-a',crypto.randomUUID(),p);
+ assert.equal(result.reusedClient,true);assert.equal(result.client.id,legacyId);
+ assert.equal(result.client.data.identityDocument,'12345678909');assert.equal(result.client.data.document,'123.456.789-09');
+});
