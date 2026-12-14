@@ -192,10 +192,14 @@ export function sessionDisplayId(hash: string): string {
 // que por definição acontecem sem sessão.
 export function isPublicRoute(pathname: string, method: string): boolean {
   if (pathname === '/login') return true;
+  // Frente pública (fase 2): home, simulador e cadastro não exigem sessão.
+  // A área privada vive em /app e segue exigindo sessão (não está aqui).
+  if (pathname === '/' || pathname === '/simulador' || pathname === '/cadastro') return true;
   if (pathname === '/api/auth/login' || pathname === '/api/auth/setup' || pathname === '/api/auth/logout' || pathname === '/api/auth/status') return true;
   if (pathname === '/api/auth/emergency-unlock' || pathname === '/api/auth/recover') return true;
   if (pathname.startsWith('/p/')) return true;
   if (pathname === '/api/leads/intake' && method.toUpperCase() === 'POST') return true;
+  if (pathname === '/api/leads/public' && method.toUpperCase() === 'POST') return true;
   return false;
 }
 
@@ -219,7 +223,7 @@ export function safeReturnPath(value: string): string {
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
-export function loginPath(returnTo = '/'): string {
+export function loginPath(returnTo = '/app'): string {
   return `/login?return_to=${encodeURIComponent(safeReturnPath(returnTo))}`;
 }
 

@@ -160,3 +160,27 @@ body{background:radial-gradient(ellipse at 92% 0,#e3edff 0,transparent 48%),var(
 .whatsapp-share .summary-list>div{padding:10px 0}
 .whatsapp-share .button-row{margin-top:4px}
 @media print{.whatsapp-float{display:none!important}.whatsapp-share{display:none!important}}
+
+/* ---- Frente pública (fase 2): home, simulador e cadastro ---- */
+.public-page{max-width:920px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:28px}
+.public-page a{text-decoration:underline;text-underline-offset:2px}
+.public-page .btn,.public-page .button-row a{text-decoration:none}
+.public-hero{display:grid;gap:14px;padding:28px 24px;border:1px solid var(--line);border-radius:var(--radius);background:linear-gradient(115deg,#e1edff 0,#f0f6ff 66%,#ffedc4 100%)}
+.public-hero--small{padding:20px 24px}
+.public-hero h1{font-size:34px;line-height:1.15}
+.public-eyebrow{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#2d5eaf}
+.public-section{display:grid;gap:12px}
+.public-section h2{font-size:23px;line-height:1.3}
+.public-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.public-cards>div{padding:18px;border:1px solid var(--line);border-radius:12px;background:#fff;display:grid;gap:8px;align-content:start}
+.public-cards h3{font-size:16px}
+.public-hub{display:grid;gap:12px}
+.public-hub article{padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:#fff;display:grid;gap:6px}
+.public-hub h3{font-size:16px;line-height:1.4}
+.public-hub small{font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.public-note{color:var(--muted);font-size:13px}
+.public-footer{border-top:1px solid var(--line);padding-top:16px;display:grid;gap:8px;color:var(--muted);font-size:13px}
+.public-simulator{display:grid;gap:14px}
+.public-result{display:grid;gap:14px}
+@media(max-width:760px){.public-hero h1{font-size:27px}.public-cards{grid-template-columns:1fr}.public-hero{padding:20px 16px}}
+@media print{.public-page .whatsapp-float{display:none!important}}

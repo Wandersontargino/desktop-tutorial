@@ -122,12 +122,19 @@ test('rotas públicas: proposta por token, intake e login; o resto exige sessão
   assert.equal(isPublicRoute('/p/abc123', 'GET'), true);
   assert.equal(isPublicRoute('/api/leads/intake', 'POST'), true);
   assert.equal(isPublicRoute('/api/leads/intake', 'GET'), false);
+  // Frente pública (fase 2): a home virou pública e a área privada foi para /app.
+  assert.equal(isPublicRoute('/', 'GET'), true);
+  assert.equal(isPublicRoute('/simulador', 'GET'), true);
+  assert.equal(isPublicRoute('/cadastro', 'GET'), true);
+  assert.equal(isPublicRoute('/app', 'GET'), false);
+  assert.equal(isPublicRoute('/api/leads/public', 'POST'), true);
+  assert.equal(isPublicRoute('/api/leads/public', 'GET'), false);
   assert.equal(isPublicRoute('/login', 'GET'), true);
   assert.equal(isPublicRoute('/api/auth/login', 'POST'), true);
   assert.equal(isPublicRoute('/api/auth/setup', 'POST'), true);
   assert.equal(isPublicRoute('/api/auth/logout', 'POST'), true);
   assert.equal(isPublicRoute('/api/auth/status', 'GET'), true);
-  assert.equal(isPublicRoute('/', 'GET'), false);
+  assert.equal(isPublicRoute('/', 'GET'), true);
   assert.equal(isPublicRoute('/api/records', 'GET'), false);
   assert.equal(isPublicRoute('/api/records', 'POST'), false);
   assert.equal(isPublicRoute('/api/crm/tasks', 'GET'), false);

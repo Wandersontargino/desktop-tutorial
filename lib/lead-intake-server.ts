@@ -80,7 +80,7 @@ export async function createLead(db:ImportDB,owner:string,lead:LeadInput,now=new
  // O registro de entrada guarda só o mínimo para auditoria, sem contato bruto duplicado.
  // Nome e impressão do contato entram para detectar replay divergente (achado 9):
  // a impressão é o hash do telefone/e-mail normalizados, nunca o valor em claro.
- const intakePayload=JSON.stringify({source:lead.source,externalId:lead.externalId,name:lead.name.trim(),contactHash:await contactFingerprint(),billValue:lead.billValue,city:lead.city,...(lead.consumptionKwh?{consumptionKwh:lead.consumptionKwh}:{})});
+ const intakePayload=JSON.stringify({source:lead.source,externalId:lead.externalId,name:lead.name.trim(),contactHash:await contactFingerprint(),billValue:lead.billValue,city:lead.city,...(lead.consumptionKwh?{consumptionKwh:lead.consumptionKwh}:{}),...(lead.interest?{interest:lead.interest}:{})});
  const statements=[
   db.prepare('INSERT INTO solar_records (id,owner_id,kind,payload,revision,created_at,updated_at) VALUES (?,?,?,?,1,?,?) ON CONFLICT(id) DO NOTHING').bind(clientId,owner,'client',JSON.stringify(profileFromLead(lead)),receivedAt,receivedAt),
   db.prepare("INSERT INTO solar_records (id,owner_id,kind,payload,revision,created_at,updated_at) SELECT ?,?,'proposal',?,1,?,? WHERE EXISTS(SELECT 1 FROM solar_records WHERE id=? AND owner_id=? AND kind='client')").bind(proposalId,owner,JSON.stringify(proposal),receivedAt,receivedAt,clientId,owner),

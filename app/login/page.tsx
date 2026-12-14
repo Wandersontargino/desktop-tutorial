@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: 'Acesso · CoopSun', robots: { index:
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ return_to?: string }> }) {
   const { return_to } = await searchParams;
-  const returnTo = safeReturnPath(return_to || '/');
+  const returnTo = safeReturnPath(return_to || '/app');
   const user = await getOwnerUser();
   if (user) redirect(returnTo);
   // Não consultar nem expor se o acesso já foi configurado: a tela é a mesma
