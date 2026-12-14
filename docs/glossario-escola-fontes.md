@@ -194,6 +194,98 @@ descritos nas duas notícias gov.br/ANEEL de 11/12/2026. O glossário
 traz só o resumo e aponta para o tópico da Escola; os valores por
 horário por distribuidora ainda não foram publicados.
 
+## Novas entradas 14/12/2026 (33) — fontes
+
+Verificado em 14/12/2026. Nenhum item ficou de fora: os 33 têm
+fonte oficial ou técnica confiável.
+
+### UC, TUSDg e B4a (termos de conta)
+
+- **UC** — REN ANEEL 1.000/2021, art. 2º, inciso L: "unidade
+  consumidora: conjunto composto por instalações, ramal de entrada,
+  equipamentos elétricos, condutores, acessórios e, no caso de conexão
+  em tensão maior ou igual a 2,3 kV, a subestação, sendo caracterizado
+  por: a) recebimento de energia elétrica em apenas um ponto de
+  conexão; b) medição individualizada; c) pertencente a um único
+  consumidor; e d) localizado em um mesmo imóvel ou em imóveis
+  contíguos".
+- **TUSDg** — Lei 14.300/2022, art. 18 (livre acesso mediante
+  ressarcimento do custo de transporte pelas unidades com
+  minigeração); REN ANEEL 1.000/2021, arts. 655-I (Grupo B) e 655-J
+  (Grupo A): "Faturamento Uso Injeção = (Injeção − Consumo) × TUSDg",
+  em que TUSDg é a Tarifa de Uso do Sistema de Distribuição aplicável
+  a central geradora, em R$/kW.
+- **B4a** — REN ANEEL 1.000/2021, art. 190: para a classe iluminação
+  pública aplicam-se as tarifas do subgrupo B4a no Grupo B; nas
+  tabelas homologadas da ANEEL, B4a é "rede de distribuição" e B4b é
+  "bulbo da lâmpada".
+
+### Do sistema: FV, CC, CA, MPPT, kW, MW, GW, MWh
+
+- **FV, CC, CA** — ABNT NBR 5410 e NBR 16690 (sistemas
+  fotovoltaicos); Sistema Internacional de Unidades (60 Hz no Brasil).
+- **MPPT** — literatura técnica de inversores (Maximum Power Point
+  Tracking): o controlador mantém o painel no ponto de máxima
+  potência (P = V × I), ajustando tensão e corrente conforme
+  irradiância, temperatura e sombra.
+- **kW, MW, GW, MWh** — Sistema Internacional de Unidades
+  (1 kW = 1.000 W; 1 MW = 1.000 kW; 1 GW = 1.000 MW;
+  1 MWh = 1.000 kWh). O dado de 55 GW de GD no Brasil é da ANEEL,
+  dezembro/2026 (GD 55.705 MW, via Editora Brasil Energia).
+
+### Tecnologias de célula: PERC, TOPCon, HJT
+
+- Expansões: PERC (Passivated Emitter and Rear Cell), TOPCon (Tunnel
+  Oxide Passivated Contact), HJT (Heterojunction Technology).
+- Participação na produção de células em 2025 (ITRPV, 17ª edição,
+  2026): TOPCon ~75%, PERC ~14%, HJT ~5%. O TOPCon ultrapassou o
+  PERC como tecnologia dominante em 2024; o HJT perde menos com o
+  calor (coeficiente de temperatura ~-0,24%/°C, contra ~-0,26 a
+  -0,29%/°C do TOPCon e ~-0,34%/°C do PERC).
+
+### Projeto e obra: ART, CREA, NR-10, NR-35
+
+- **ART** — Lei 6.496/1977.
+- **CREA** — Lei 5.194/1966 (cria o CONFEA e os CREAs).
+- **NR-10** — MTE, Portaria 3.214/1978.
+- **NR-35** — MTE, Portaria SIT 313/2012 (trabalho em altura acima
+  de 2 metros).
+
+### Regulação e mercado: REN, PRORET, EMUC, ONS, CCEE, MME, EPE, CDE, ACL, ACR, PLD
+
+- **REN** — ANEEL (resoluções normativas); REN ANEEL 1.000/2021.
+- **PRORET** — ANEEL, Procedimentos de Regulação Tarifária;
+  Submódulo 7.1 (estrutura tarifária: TE e TUSD).
+- **EMUC** — Lei 14.300/2022, art. 1º, VII: "empreendimento com
+  múltiplas unidades consumidoras: conjunto de unidades consumidoras
+  localizadas em uma mesma propriedade ou em propriedades contíguas,
+  sem separação por vias públicas, passagem aérea ou subterrânea ou
+  por propriedades de terceiros não integrantes do empreendimento, em
+  que as instalações para atendimento das áreas de uso comum, por meio
+  das quais se conecta a microgeração ou minigeração distribuída,
+  constituam uma unidade consumidora distinta, com a utilização da
+  energia elétrica de forma independente, de responsabilidade do
+  condomínio, da administração ou do proprietário do empreendimento".
+- **ONS** — Lei 9.648/1998, art. 13.
+- **CCEE** — Lei 10.848/2004, art. 4º.
+- **MME** — Ministério de Minas e Energia (gov.br/mme).
+- **EPE** — Lei 10.847/2004.
+- **CDE** — Lei 10.438/2002, art. 13.
+- **ACL e ACR** — Lei 10.848/2004.
+- **PLD** — CCEE (preço de liquidação das diferenças, calculado
+  semanalmente).
+
+### Normas e certificação: ABNT, NBR, IEC, INMETRO
+
+- **ABNT** — Associação Brasileira de Normas Técnicas, fundada em
+  1940.
+- **NBR** — Norma Brasileira (ABNT); NBR 5410 (instalações elétricas)
+  e NBR 16690 (sistemas fotovoltaicos).
+- **IEC** — International Electrotechnical Commission, fundada em
+  1906; IEC 61215 (módulos) e IEC 62109 (inversores).
+- **INMETRO** — Lei 5.966/1973; Portaria INMETRO 140/2022 (etiqueta
+  com a potência em Wp).
+
 ## Números reais usados nos exemplos (anonimizados, já verificados)
 
 Todos já estavam no portal ou nos registros da plataforma; nenhum
@@ -228,4 +320,6 @@ ANTES de editar `lib/glossary.ts`, registrar a fonte aqui, e manter
 o teste de `tests/glossary.test.mjs` passando (nenhuma afirmação
 proibida; Fio B com fórmula e exemplo real). PASEP removido do
 glossário em 14/12/2026 a pedido do Wanderson (não tem a ver com a
-conta de luz) — não reintroduzir.
+conta de luz) — não reintroduzir. "UC" como termo do glossário é
+sigla do setor e pode aparecer; o que nunca pode aparecer é o número
+de uma unidade consumidora — o teste proíbe `UC` seguido de dígito.

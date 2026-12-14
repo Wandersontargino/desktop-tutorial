@@ -9,9 +9,9 @@ import {GLOSSARY_ENTRIES, GLOSSARY_INTRO_QUESTIONS, BILL_FOUR_PARTS, glossaryByC
 
 const textOf = (e) => [e.term, e.fullName, e.question, e.answer, e.formula ?? '', e.whereOnBill ?? '', e.example, e.source].join(' ');
 
-test('glossário: 25 entradas, ids únicos, todos os campos preenchidos', () => {
- assert.equal(GLOSSARY_ENTRIES.length, 25);
- assert.equal(new Set(GLOSSARY_ENTRIES.map((e) => e.id)).size, 25);
+test('glossário: 58 entradas, ids únicos, todos os campos preenchidos', () => {
+ assert.equal(GLOSSARY_ENTRIES.length, 58);
+ assert.equal(new Set(GLOSSARY_ENTRIES.map((e) => e.id)).size, 58);
  for (const e of GLOSSARY_ENTRIES) {
   assert.ok(e.term.length > 0 && e.fullName.length > 0, e.id);
   assert.ok(e.question.endsWith('?'), `${e.id}: pergunta termina com "?"`);
@@ -21,8 +21,8 @@ test('glossário: 25 entradas, ids únicos, todos os campos preenchidos', () => 
   assert.ok(e.category === 'conta' || e.category === 'solar', e.id);
   assert.ok(e.whereOnBill === null || typeof e.whereOnBill === 'string', e.id);
  }
- assert.equal(glossaryByCategory('conta').length, 15);
- assert.equal(glossaryByCategory('solar').length, 10);
+ assert.equal(glossaryByCategory('conta').length, 18);
+ assert.equal(glossaryByCategory('solar').length, 40);
  assert.equal(BILL_FOUR_PARTS.length, 4);
  assert.deepEqual(BILL_FOUR_PARTS.map((b) => b.part), [
   'Energia (TE)',
@@ -36,11 +36,22 @@ test('glossário: nenhuma afirmação proibida e nenhum dado pessoal', () => {
  for (const e of GLOSSARY_ENTRIES) {
   const text = textOf(e);
   assert.equal(/52,4%|1,72|economia garantida|prometemos/i.test(text), false, `${e.id}: afirmação proibida`);
-  assert.equal(/Vasco|Gizele|CPF|CNPJ|UC\b/i.test(text), false, `${e.id}: dado pessoal ou identificador`);
+  assert.equal(/Vasco|Gizele|CPF|CNPJ/i.test(text), false, `${e.id}: dado pessoal ou identificador`);
+  // "UC" e "EMUC" são siglas do setor e podem aparecer; o que nunca pode
+  // aparecer é o número de uma unidade consumidora (identificador pessoal).
+  assert.equal(/UC\s*\d/i.test(text), false, `${e.id}: número de UC nunca aparece`);
   assert.equal(/PASEP/i.test(text), false, `${e.id}: PASEP removido do glossário em 14/12/2026`);
  }
  assert.equal(GLOSSARY_INTRO_QUESTIONS.includes('PASEP'), false, 'PASEP fora da introdução do glossário');
  assert.equal(GLOSSARY_ENTRIES.some((e) => e.term === 'FUB' || e.id === 'fub'), false, '"FUB" não é um termo do glossário — é a transcrição de "Fio B"');
+});
+
+test('glossário: entrada UC existe e explica o termo sem nenhum número de UC', () => {
+ const uc = GLOSSARY_ENTRIES.find((e) => e.id === 'uc');
+ assert.ok(uc, 'entrada UC existe');
+ assert.equal(uc?.category, 'conta', 'UC é termo de conta');
+ assert.ok(uc?.question.startsWith('Você sabe o que é UC?'), 'pergunta da UC em tom de conversa');
+ assert.equal(/UC\s*\d/.test(textOf(uc)), false, 'nenhum número de UC na entrada');
 });
 
 test('glossário: Fio B com o cálculo e o exemplo real verificado', () => {
