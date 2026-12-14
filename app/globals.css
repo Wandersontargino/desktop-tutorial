@@ -178,6 +178,11 @@ body{background:radial-gradient(ellipse at 92% 0,#e3edff 0,transparent 48%),var(
 .public-hub article{padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:#fff;display:grid;gap:6px}
 .public-hub h3{font-size:16px;line-height:1.4}
 .public-hub small{font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.glossary-four-parts{padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:#fff;display:grid;gap:8px}
+.glossary-four-parts h3{font-size:17px}
+.glossary-four-parts ol{margin:0;padding-left:20px;display:grid;gap:6px;line-height:1.6}
+.bill-line{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;line-height:1.5;background:#f1f6ff;border:1px solid var(--line);border-radius:8px;padding:8px 10px;overflow-x:auto}
+.glossary-formula{font-weight:650;background:var(--lime);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 .public-note{color:var(--muted);font-size:13px}
 .public-footer{border-top:1px solid var(--line);padding-top:16px;display:grid;gap:8px;color:var(--muted);font-size:13px}
 .public-simulator{display:grid;gap:14px}
