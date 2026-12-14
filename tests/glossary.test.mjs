@@ -68,10 +68,10 @@ test('glossário: PASEP explicado corretamente — não aparece na conta residen
 
 test('glossário: perguntas em tom de conversa com a pessoa', () => {
  assert.ok(GLOSSARY_INTRO_QUESTIONS.includes('Você sabe o que é CIP?'));
- assert.ok(GLOSSARY_INTRO_QUESTIONS.includes('Sabe o que é PASEP?'));
- assert.ok(GLOSSARY_INTRO_QUESTIONS.includes('GD2?'));
+ assert.ok(GLOSSARY_INTRO_QUESTIONS.includes('Você sabe o que é PASEP?'));
+ assert.ok(GLOSSARY_INTRO_QUESTIONS.includes('GD II?'));
  for (const e of GLOSSARY_ENTRIES) {
-  assert.match(e.question, /^(Você sabe|Sabe)/, `${e.id}: pergunta em tom de conversa`);
+  assert.match(e.question, /^Você sabe/, `${e.id}: pergunta em tom de conversa`);
  }
 });
 

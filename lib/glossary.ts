@@ -1,8 +1,8 @@
 // Glossário da Escola CoopSun — termos e siglas em tom de pergunta, como
 // quem abre a conta com a pessoa: "Você sabe o que você paga hoje na sua
-// conta de energia? Você sabe o que é CIP? Sabe o que é PIS? Sabe o que é
-// PASEP? Sabe o que é GD? GD2?" Cada entrada responde a uma dessas
-// perguntas, para tirar TODA a dúvida do cliente.
+// conta de energia? Você sabe o que é CIP? Você sabe o que é PIS? Você
+// sabe o que é PASEP? Você sabe o que é GD? GD II?" Cada entrada responde
+// a uma dessas perguntas, para tirar TODA a dúvida do cliente.
 // Regras duras: cada definição verificada em fonte oficial antes de
 // publicar (fontes em docs/glossario-escola-fontes.md); nunca inventar
 // definição, número ou regra; só números reais e anonimizados já
@@ -27,7 +27,7 @@ export type GlossaryEntry = {
 };
 
 export const GLOSSARY_INTRO_QUESTIONS =
- 'Você sabe o que você paga hoje na sua conta de energia? Você sabe o que é CIP? Sabe o que é PIS? Sabe o que é PASEP? Sabe o que é GD? GD2?';
+ 'Você sabe o que você paga hoje na sua conta de energia? Você sabe o que é CIP? Você sabe o que é PIS? Você sabe o que é PASEP? Você sabe o que é GD? GD II?';
 
 export const BILL_FOUR_PARTS = [
  {part: 'Energia (TE)', what: 'o que você consumiu: a energia gerada nas usinas.'},
@@ -139,7 +139,7 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
   id: 'pasep',
   term: 'PASEP',
   fullName: 'Programa de Formação do Patrimônio do Servidor Público',
-  question: 'Sabe o que é PASEP?',
+  question: 'Você sabe o que é PASEP?',
   answer:
    'É o "irmão" do PIS para os servidores públicos (Lei Complementar 8/1970). O PIS é dos trabalhadores de empresas privadas e é pago pela Caixa; o PASEP é dos servidores públicos e é pago pelo Banco do Brasil. Os dois foram unificados em 1975 e, desde a Constituição de 1988, a arrecadação financia o seguro-desemprego e o abono salarial. Atenção: o PASEP não aparece na sua conta de luz. Na fatura residencial, a linha é "PIS", porque a distribuidora é empresa privada. Quando alguém fala "PIS/PASEP", está falando da mesma contribuição federal.',
   whereOnBill: 'Não aparece na conta de luz residencial. O que aparece é o PIS.',
@@ -279,7 +279,7 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
   id: 'gd2',
   term: 'GD II',
   fullName: 'Geração distribuída na transição',
-  question: 'Sabe o que é GD2?',
+  question: 'Você sabe o que é GD II?',
   answer:
    'São os sistemas novos: pedido de acesso depois de 07/01/2023 e fora do GD III. Eles seguem a escada do Fio B sobre a energia compensada: 60% em 2026, 75% em 2027 e 90% em 2028; a partir de 2029 vale a regra do art. 17, definida pela ANEEL. É o grupo da maioria dos sistemas novos, incluindo casas.',
   whereOnBill: 'No regime indicado na conta ("GD 2") e no contrato.',
