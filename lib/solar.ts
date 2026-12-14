@@ -1,5 +1,5 @@
 import type {FiscalConfig,RecurringCharge} from './fiscal';
-import type {BillReading} from './bill';
+import type {BillComparisonSummary,BillReading} from './bill';
 import {calculateFinancing} from './financing.ts';
 import type {OfficialFioB} from './official-fio-b';
 import {commissionBreakdown,priceForMargin,type CommissionBasis} from './commission.ts';
@@ -32,6 +32,10 @@ export type SolarInput={
  systemReference?:{modules:number;moduleW:number;inverterKw:number;monthlyKwh:number;investment:number;source:string;paymentTerms:string}|null;
  startMonth?:number;
  solarComparison?:{bill:BillReading;fileName:string}|null;
+ // Resumo exibível das contas reais (ver lib/bill.ts): só existe nas versões
+ // públicas / modo cliente, pré-calculado a partir das faturas completas.
+ // A prévia interna calcula na hora (proposalBillComparison).
+ billComparison?:BillComparisonSummary|null;
  compensationTax?:{perKwh:number;source:string;reference:string;confirmed:boolean}|null;
  // Base de crédito calibrada pela fatura GD2 (§8.3 da análise Fio B Vasco,
  // 13/12/2026): média de 12 meses do compensado observado — ou o compensado
@@ -61,7 +65,7 @@ export const DEFAULT_INPUT:SolarInput={
  proposalCover:'illustration',referenceBasis:'last',
  referenceMode:false,systemReference:null,
  startMonth:0,
- solarComparison:null,compensationTax:null,
+ solarComparison:null,compensationTax:null,billComparison:null,
  calibratedCredit:null,
  fioBReference:null,
  comparisonBasis:'invoice',fiscal:null,recurringCharges:null,client:'',phone:'',email:'',document:'',city:'Ananindeua • PA',address:'',clientId:'',loads:[],useLoadConsumption:false,billAnalyses:[],projectMode:'new',isSimulation:false,existingSystemKwp:0,existingGenerationMonthly:0,

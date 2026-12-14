@@ -251,8 +251,8 @@ test('achado 6: leitura sem admin não devolve cadastro nem texto da conta', () 
     address: 'Rua de teste, 123',
     consumerUnit: '12345678',
     billText: 'TEXTO INTEGRAL DA CONTA DE LUZ',
-    billAnalysis: { special: false, document: '000.000.000-00', consumerUnit: '12345678', address: 'Rua de teste, 123' },
-    billAnalyses: [{ special: false }],
+    billAnalysis: { special: false, document: '000.000.000-00', consumerUnit: '12345678', address: 'Rua de teste, 123', total: 450, consumption: 409, recurringTotal: 450, reference: '11/2026', accountCode: '3000000000', items: [], history: [] },
+    billAnalyses: [{ special: false, items: [] }],
   });
   const safe = clientSafeProject(original);
   const before = calculate(original);
@@ -263,8 +263,26 @@ test('achado 6: leitura sem admin não devolve cadastro nem texto da conta', () 
   for (const key of ['phone', 'email', 'document', 'address', 'consumerUnit', 'billText']) {
     assert.equal(safe[key], '', `leitura sem admin não pode devolver ${key}`);
   }
-  assert.equal(safe.billAnalysis, null);
+  // A conta de referência atravessa só na forma mínima (total/consumo/período);
+  // cadastro, identificadores e texto integral ficam fora. A conta de
+  // comparação não atravessa: o resumo pré-calculado a substitui.
+  assert.equal(safe.billAnalysis.total, 450);
+  assert.equal(safe.billAnalysis.consumption, 409);
+  assert.equal(safe.billAnalysis.reference, '11/2026');
+  assert.equal(safe.billAnalysis.document, '');
+  assert.equal(safe.billAnalysis.consumerUnit, '');
+  assert.equal(safe.billAnalysis.accountCode, '');
+  assert.equal(safe.billAnalysis.address, '');
+  assert.deepEqual(safe.billAnalysis.items, []);
+  assert.deepEqual(safe.billAnalysis.history, []);
   assert.deepEqual(safe.billAnalyses, []);
+  assert.equal(safe.solarComparison, null);
+  assert.equal(safe.billComparison.before.total, 450);
+  assert.ok(!JSON.stringify(safe).includes('TEXTO INTEGRAL DA CONTA DE LUZ'));
+  assert.ok(!JSON.stringify(safe).includes('000.000.000-00'));
+  assert.ok(!JSON.stringify(safe).includes('12345678'));
+  assert.ok(!JSON.stringify(safe).includes('3000000000'));
+  assert.ok(!JSON.stringify(safe).includes('Rua de teste'));
   assert.equal(safe.client, 'Cliente de teste');
   assert.equal(safe.city, original.city);
   assert.equal(safe.billTotal, original.billTotal);

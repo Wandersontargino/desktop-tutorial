@@ -173,6 +173,20 @@ export async function generateProposalPdf(data: SolarInput, options: ProposalPdf
   drawText(pctText, MARGIN + boxW + 37 - bold.widthOfTextAtSize(pctText, 10) / 2, y - 32, bold, 10, TEXT);
   y -= 76;
 
+  // Contas reais vinculadas (mesmos números do Raio-X): a comparação
+  // antes/depois que o documento do cliente deve exibir. Só aparece quando
+  // há referência e comparação vinculadas; sem elas, valem as estimativas.
+  const realBills = p.billComparison;
+  if (realBills?.before && realBills?.after) {
+    ensure(96);
+    drawText('Contas reais vinculadas', MARGIN, y, bold, 10, TEXT); y -= 16;
+    paragraph(`Antes do solar (${realBills.before.reference}): ${money(realBills.before.total)} · ${num(realBills.before.consumption, 2)} kWh no ciclo.`, regular, 9, TEXT, 13);
+    paragraph(`Com solar (${realBills.after.reference}): ${money(realBills.after.total)} · ${num(realBills.after.compensatedKwh, 2)} kWh compensados${realBills.after.fioB !== null ? ` · Fio B ${money(realBills.after.fioB)}` : ''}${realBills.after.lighting > 0 ? ` · CIP ${money(realBills.after.lighting)}` : ''}.`, regular, 9, TEXT, 13);
+    if (realBills.difference !== null) paragraph(`Diferença entre estas contas: ${money(Math.abs(realBills.difference))} ${realBills.difference >= 0 ? 'a menos' : 'a mais'} na conta com solar.`, bold, 9, TEXT, 13);
+    paragraph('São valores cobrados em períodos e consumos diferentes. A diferença histórica não garante a economia dos próximos meses.', regular, 8, MUTED, 11);
+    y -= 8;
+  }
+
   // Tabela de encargos: mesmas linhas da página pública (x.fiscal.charges).
   const rows = f.charges.filter(ch => ch.gross > 0.004 || ['fioB', 'compensationTax', 'lighting'].includes(ch.id));
   const rowH = 17;

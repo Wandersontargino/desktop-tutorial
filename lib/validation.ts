@@ -29,6 +29,10 @@ export const inputSchema=z.object({
  referenceMode:z.boolean().default(false),systemReference:z.object({modules:n(1,100000).int(),moduleW:n(100,1000),inverterKw:n(.1,10000),monthlyKwh:n(1,1e7),investment:n(1),source:text(1500),paymentTerms:text(1000)}).nullable().default(null),
  startMonth:n(0,11).int().default(0),
  solarComparison:z.object({bill:billAnalysisSchema,fileName:text(300)}).nullable().default(null),
+ // Resumo exibível das contas reais (só números do Raio-X, sem identificadores).
+ billComparison:z.object({before:z.object({reference:text(100),total:n(),consumption:n(0,1e6)}).nullable(),
+  after:z.object({reference:text(100),total:n(),compensatedKwh:n(0,1e6),fioB:z.number().finite().nullable(),lighting:n()}).nullable(),
+  difference:z.number().finite().nullable(),complete:z.boolean()}).nullable().optional(),
  compensationTax:z.object({perKwh:n(0,10),source:text(1500),reference:text(100),confirmed:z.boolean()}).nullable().default(null),
  calibratedCredit:z.object({kwh:n(0,1e6),months:n(1,12).int(),source:text(1500),reference:text(100),confirmed:z.boolean()}).nullable().default(null),
  fioBReference:z.object({agent:text(100),group:text(10),social:z.boolean(),at:text(10),start:text(10),end:text(10),resolution:text(300),net:n(0,10),source:text(1500),generatedAt:text(40),checkedAt:text(40),retrieval:z.enum(['live','snapshot']).optional(),capturedAt:text(10).optional(),taxFactor:n(1,3),taxBillReference:text(100)}).nullable().default(null),

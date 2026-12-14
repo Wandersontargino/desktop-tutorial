@@ -39,13 +39,44 @@ consumo, para a página pública não divergir da interna.
 - `systemReference`, `billingAdjustment` e `compensationTax` entram só com
   fator/valor e confirmação; fontes e condições de pagamento ficam fora.
 - `clientSafeProject` continua zerando custos/margem/comissão; a lista de
-  permissão é a garantia estrutural, independente dele. Atenção: ele agora
-  também zera `billAnalysis` para a leitura só com sessão (achado 6), por
-  isso a fatura mínima é extraída do objeto **original** em
+  permissão é a garantia estrutural, independente dele. Até 14/12/2026 ele
+  também zerava `billAnalysis` para a leitura só com sessão (achado 6) — ver
+  a alteração abaixo: desde então a fatura mínima atravessa, e a fatura
+  mínima continua sendo extraída do objeto **original** em
   `publicProposalData`, não do resultado dele.
 - Paridade verificada em teste: `calculate()` e `financialComparison()`
   (conta atual, totais, parcelas mensais) são idênticos entre objeto interno
   e público, inclusive para fatura com solar e para Tarifa Social.
+
+**Alteração 14/12/2026 — contas vinculadas no documento (CS-2026-8B0827D4):**
+o documento do cliente ("Ver proposta", rota pública `/p/[token]` e PDF)
+não exibia as contas vinculadas: a página 2 mostrava "Fatura a informar" e
+a página 3 tratava a conta real como "estimativa sem fatura", enquanto o
+Raio-X interno já mostrava "Antes e depois, com as contas reais". Causa:
+`clientSafeProject` zerava `billAnalysis`, e `publicProposalData` zerava
+`billAnalyses`/`solarComparison` e removia o período da fatura mínima — o
+documento era gerado de uma fonte que não carregava as contas. Correção:
+
+- A fatura mínima passa a incluir `reference` (período MM/AAAA), `lighting`
+  (CIP total) e `solar.compensated` — números que o Raio-X já exibe; sem
+  eles não há "Você paga hoje · 08/2025" nem "999,28 kWh compensados".
+  Vencimento, classificação, flag de Tarifa Social, histórico, itens,
+  tributos, notas do leitor, leituras e saldos continuam fora.
+- `billAnalyses` e `solarComparison` continuam sem atravessar; no lugar
+  delas atravessa `billComparison`, resumo pré-calculado das faturas
+  completas com só período, totais, kWh, Fio B e CIP — o documento não relê
+  itens nem históricos, então não conseguiria recompor a diferença.
+- `clientSafeProject` passa a manter a fatura mínima e o resumo (mesmo
+  saneador da rota pública) e a zerar `solarComparison` — antes ela
+  atravessava o spread com a fatura completa, incluindo conta contrato e
+  unidade consumidora.
+- `resolveShare` aplica `withRelatedBills` aos rascunhos do mesmo dono
+  antes de sanear, o mesmo enriquecimento do editor: contas reunidas de
+  outro rascunho da mesma conta contrato chegam ao documento público.
+- Paridade preservada: `financialComparison()` não lê `reference`,
+  `lighting` nem `solar.compensated`; os testes de paridade continuam
+  verdes (ver `tests/proposal-bills-document.test.mjs`, fixture com os
+  números reais do CS-2026-8B0827D4).
 
 **Resíduo conhecido (pré-existente, fora deste lote):** o preço público
 exclui taxas técnicas (`technicalFees`) e extras com custo, porque

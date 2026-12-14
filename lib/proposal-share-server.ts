@@ -1,4 +1,5 @@
 import {newShareToken,shareTokenHash,isShareToken,shareExpired,publicProposalData,shareBlockReason,DEFAULT_SHARE_EXPIRY_DAYS} from './proposal-share.ts';
+import {withRelatedBills} from './client-bill-summary.ts';
 import type {ImportDB} from './bill-import-server.ts';
 import type {SolarInput} from './solar.ts';
 
@@ -75,6 +76,16 @@ export async function resolveShare(db:ImportDB,token:string,now=new Date()){
  if(!proposal)return null;
  const data=JSON.parse(proposal.payload) as SolarInput;
  if(shareBlockReason(data))return null;
+ // Reanexa as contas vinculadas de outros rascunhos do mesmo dono — o mesmo
+ // enriquecimento que o editor aplica ao abrir a proposta (withRelatedBills):
+ // sem ele, o documento público só veria as contas gravadas no próprio
+ // rascunho, enquanto o Raio-X interno mostra as reunidas. Só entram faturas
+ // conferidas da mesma conta contrato (filtro interno de withRelatedBills).
+ let enriched=data;
+ try{
+  const siblings=await db.prepare("SELECT * FROM solar_records WHERE owner_id=? AND kind='proposal'").bind(share.owner_id).all<Stored>();
+  enriched=withRelatedBills(data,siblings.results.filter(r=>r.id!==share.proposal_id).map(r=>JSON.parse(r.payload) as SolarInput));
+ }catch{/* sem as contas vinculadas, a proposta segue com os próprios dados */}
  let viewCount=share.view_count;
  const lastView=share.last_viewed_at?new Date(share.last_viewed_at).getTime():0;
  if(now.getTime()-lastView>=VIEW_DEDUP_MS&&share.view_count<VIEW_CAP){
@@ -91,5 +102,5 @@ export async function resolveShare(db:ImportDB,token:string,now=new Date()){
  // Somente a identidade pública da marca vai para a página; padrões comerciais internos ficam fora.
  const raw=settings?JSON.parse(settings.payload) as Record<string,unknown>:{};
  const brand={company:String(raw.company||'CoopSun Energy'),tagline:String(raw.tagline||''),representative:String(raw.representative||''),phone:String(raw.phone||''),email:String(raw.email||''),cnpj:String(raw.cnpj||'')};
- return {proposal:publicProposalData(data),proposalId:share.proposal_id,createdAt:proposal.created_at,issuedAt:share.issued_at??share.created_at,proposalUpdatedAt:proposal.updated_at,settings:brand,viewCount};
+ return {proposal:publicProposalData(enriched),proposalId:share.proposal_id,createdAt:proposal.created_at,issuedAt:share.issued_at??share.created_at,proposalUpdatedAt:proposal.updated_at,settings:brand,viewCount};
 }

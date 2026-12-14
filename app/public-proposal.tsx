@@ -1,13 +1,13 @@
 'use client';
 import {Sun,Printer,PanelTop,Zap,ShieldCheck} from 'lucide-react';
 import {money,num,calculate,type SolarInput} from '@/lib/solar';
-import {ResultSummary,ProjectBillTable,EnergyChart,RecoveryChart,SolarCoverArt} from './proposal-visuals';
+import {commercialModel,ResultSummary,ProjectBillTable,EnergyChart,RecoveryChart,SolarCoverArt,RealBillComparison} from './proposal-visuals';
 import FinancingOptions from './financing-options';
 type Brand={company:string;tagline:string;representative:string;phone:string;email:string;cnpj?:string};
 // Apresentação pública somente-leitura. Recebe a proposta já saneada no servidor
 // (sem custos internos, margem, comissão nem identificadores do cliente).
 export default function PublicProposal({p,settings,code,date,updatedAt}:{p:SolarInput;settings:Brand;code:string;date:string;updatedAt?:string}){
- const c=calculate(p),t=p.proposalDetails;
+ const c=calculate(p),t=p.proposalDetails,{reference,today}=commercialModel(p);
  const when=new Date(date).toLocaleDateString('pt-BR',{timeZone:'America/Fortaleza'}),valid=new Date(date);valid.setDate(valid.getDate()+p.validity);
  const updated=updatedAt?new Date(updatedAt).toLocaleDateString('pt-BR',{timeZone:'America/Fortaleza'}):null;
  return <main className="public-proposal">
@@ -25,6 +25,11 @@ export default function PublicProposal({p,settings,code,date,updatedAt}:{p:Solar
    </div>
    <SolarCoverArt/>
   </section>
+  {p.billAnalysis&&<section className="card section-card">
+   <div className="section-heading"><div><h3>Você paga hoje</h3><p>Valores das faturas vinculadas a esta proposta.</p></div></div>
+   <p>Conta de referência: <b>{money(today)}</b> · {reference.label}{reference.kwh!==null?` · ${num(reference.kwh,2)} kWh no ciclo`:''}.</p>
+   <RealBillComparison p={p}/>
+  </section>}
   <section className="card section-card">
    <div className="section-heading"><div><h3>O sistema proposto</h3><p>Dimensionamento estimado a partir do consumo informado, sujeito à vistoria.</p></div></div>
    <div className="commercial-equipment">

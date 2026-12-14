@@ -2,6 +2,16 @@ export type BillItem={label:string;amount:number;recurring:boolean;category:'ene
 export type BillTax={name:string;base:number;rate:number;amount:number};
 export type BillHistory={period:string;kwh:number};
 export type SolarBillDetail={gridRegime?:'GD2'|'GD3';gridConsumption:number;injected:number;compensated:number;billedConsumption:number;compensationDebit:number;injectionCredit:number;currentBalance:number|null;expiredCredits:number|null;history:{period:string;gridKwh:number;injectedKwh:number}[];meterReadings:{type:string;previous:number;current:number;factor:number;kwh:number}[]};
+// Resumo exibível da comparação antes/depois das contas reais, calculado uma
+// vez a partir das faturas completas (internas) e anexado às versões públicas
+// da proposta. Carrega só os números que o Raio-X já exibe — período, totais,
+// kWh, Fio B e CIP — e nenhum identificador: sem conta contrato, unidade
+// consumidora, documento, endereço, itens, histórico, leituras ou arquivo.
+export type BillComparisonSummary={
+ before:{reference:string;total:number;consumption:number}|null;
+ after:{reference:string;total:number;compensatedKwh:number;fioB:number|null;lighting:number}|null;
+ difference:number|null;complete:boolean;
+};
 export type BillReading={
  sourceFileName?:string;
  hasSolar?:boolean;solar?:SolarBillDetail;client:string;document:string;consumerUnit:string;accountCode:string;reference:string;dueDate?:string;consumption:number;total:number;lighting:number;tariff:number;fioB:number;distributor:string;address:string;notes:string[];

@@ -139,8 +139,10 @@ test('link público registra aberturas, revoga, regenera e expira sem vazar dado
  const withBill=publicProposalData({...input,billAnalysis:{reference:'11/2026',total:450,consumption:409,recurringTotal:450,hasSolar:false,classification:'Residencial baixa renda',document:'123',consumerUnit:'999',accountCode:'ABC',address:'Rua X',items:[{label:'Parcelamento de débitos',amount:50,recurring:true,category:'other'}],taxes:[{name:'ICMS',base:100,rate:18,amount:18}],notes:['nota do leitor'],history:[{period:'2026-11',kwh:409}]}});
  assert.equal(withBill.billAnalysis.classification,'');assert.deepEqual(withBill.billAnalysis.items,[]);assert.deepEqual(withBill.billAnalysis.taxes,[]);assert.deepEqual(withBill.billAnalysis.notes,[]);
  assert.equal(withBill.billAnalysis.total,450);assert.equal(withBill.billAnalysis.consumption,409);assert.equal(withBill.billAnalysis.recurringTotal,450);
- // Histórico mês a mês, referência/vencimento e saldos não atravessam (achado 12).
- assert.deepEqual(withBill.billAnalysis.history,[]);assert.equal(withBill.billAnalysis.reference,'');assert.equal(withBill.billAnalysis.dueDate,'');
+ // Histórico mês a mês, vencimento e saldos não atravessam (achado 12); o
+ // período (MM/AAAA) atravessa desde 14/12/2026 para o documento exibir a
+ // conta de referência ("Você paga hoje · 11/2026").
+ assert.deepEqual(withBill.billAnalysis.history,[]);assert.equal(withBill.billAnalysis.reference,'11/2026');assert.equal(withBill.billAnalysis.dueDate,'');
  assert.equal(withBill.billAnalysis.special,false);assert.equal(withBill.billAnalysis.document,'');assert.equal(withBill.billAnalysis.consumerUnit,'');
  assert.equal(calculate(publicData).price,calculate(input).price);
  const fresh=await createShare(db,'owner-a','p1',null);

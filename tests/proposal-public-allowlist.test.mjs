@@ -95,12 +95,17 @@ test('achado 12: objeto público não serializa nada além da lista de permissã
  assert.equal(pub.extras[0].unit,0);assert.equal(pub.materials[0].unitCost,null);assert.equal(pub.materials[0].includedInBase,true);
  // Cargas: nomes apagados, matemática preservada.
  assert.deepEqual(pub.loads.map(l=>l.name),['','']);assert.equal(loadConsumption(pub.loads),loadConsumption(input.loads));
- // Fatura mínima: só números de conta; sem flag social, histórico, referência, saldos.
+ // Fatura mínima: só números de conta; sem flag social, histórico, vencimento, saldos.
  const b=pub.billAnalysis;
  assert.equal(b.total,450);assert.equal(b.consumption,409);assert.equal(b.recurringTotal,450);assert.equal(b.quantityKwh,409); // fatura de Tarifa Social: quantidade = consumo (ver teste dedicado)
- assert.equal(b.special,false);assert.equal(b.classification,'');assert.equal(b.reference,'');assert.equal(b.dueDate,'');assert.equal(b.document,'');assert.equal(b.consumerUnit,'');assert.equal(b.address,'');
+ assert.equal(b.special,false);assert.equal(b.classification,'');assert.equal(b.reference,'11/2026');assert.equal(b.dueDate,'');assert.equal(b.document,'');assert.equal(b.consumerUnit,'');assert.equal(b.address,'');
+ assert.equal(b.lighting,35); // CIP total atravessa: o documento exibe a CIP da conta com solar
  assert.deepEqual(b.history,[]);assert.deepEqual(b.items,[]);assert.deepEqual(b.taxes,[]);assert.deepEqual(b.notes,[]);
- assert.equal(b.hasSolar,true);assert.equal(b.solar.billedConsumption,700);assert.equal(b.solar.currentBalance,null);assert.equal(b.solar.injected,0);assert.deepEqual(b.solar.history,[]);assert.deepEqual(b.solar.meterReadings,[]);
+ assert.equal(b.hasSolar,true);assert.equal(b.solar.billedConsumption,700);assert.equal(b.solar.compensated,1300);assert.equal(b.solar.currentBalance,null);assert.equal(b.solar.injected,0);assert.deepEqual(b.solar.history,[]);assert.deepEqual(b.solar.meterReadings,[]);
+ // Comparação antes/depois: resumo pré-calculado das faturas completas. A
+ // fixture usa a mesma fatura com solar nos dois lados: não há "antes", e a
+ // fatura não concilia (itens somam R$ 50 de R$ 450) — sem diferença validada.
+ assert.deepEqual(pub.billComparison,{before:null,after:{reference:'11/2026',total:450,compensatedKwh:1300,fioB:null,lighting:35},difference:null,complete:false});
  // Nenhuma chave fora das listas aparece no objeto.
  const allowed=new Set([...PUBLIC_PROPOSAL_FIELDS,...Object.keys(BLOCKED_PROPOSAL_DEFAULTS)]);
  for(const key of Object.keys(pub))assert.ok(allowed.has(key),`chave fora das listas no objeto público: ${key}`);
@@ -113,7 +118,7 @@ test('achado 12: números da página pública e do PDF são idênticos aos inter
  assert.equal(fb.current,fa.current);assert.equal(fb.historicalCurrent,fa.historicalCurrent);assert.equal(fb.cashTotal,fa.cashTotal);assert.equal(fb.financedTotal,fa.financedTotal);
  assert.deepEqual(fb.monthly.map(m=>({before:m.before,after:m.after,cash:m.cash,financed:m.financed})),fa.monthly.map(m=>({before:m.before,after:m.after,cash:m.cash,financed:m.financed})));
  const ra=financialReference(input),rb=financialReference(publicProposalData(input));
- assert.equal(rb.amount,ra.amount);assert.equal(rb.kwh,ra.kwh);assert.equal(rb.label,'Última fatura');
+ assert.equal(rb.amount,ra.amount);assert.equal(rb.kwh,ra.kwh);assert.equal(rb.label,ra.label); // 'Última fatura · 11/2026': o período atravessa para o documento
 });
 test('achado 12: fatura de Tarifa Social sem solar não vaza a flag e mantém o número exato',()=>{
  const input=kitchenSinkInput();

@@ -1,6 +1,7 @@
 'use client';
 import {calculate,money,num,MONTHS,paybackLabel,type SolarInput} from '@/lib/solar';
 import {financialComparison} from '@/lib/financial-comparison';
+import {proposalBillComparison} from '@/lib/client-bill-summary';
 import {roundMoney} from '@/lib/fiscal';
 import {financialReference} from '@/lib/financial-reference';
 
@@ -26,8 +27,25 @@ export function MonthlyCostChart({p}:{p:SolarInput}){
  const {x,today}=commercialModel(p),max=Math.max(today,...x.monthly.map(m=>Math.max(m.cash,m.before)),1)*1.12,y=(v:number)=>166-v/max*134;
  return <div className="commercial-chart"><div className="commercial-legend"><span><i style={{background:'#7892b1'}}/>Referência atual</span><span><i style={{background:'#b4c1cf'}}/>Sem solar · demanda futura</span><span><i style={{background:'#118568'}}/>Solar + manutenção</span></div><svg viewBox="0 0 650 212" role="img" aria-label="Custo mensal de referência, demanda futura sem solar e projeto à vista">{[0,.5,1].map(f=><g key={f}><line x1="55" x2="630" y1={y(max*f)} y2={y(max*f)} stroke="#dbe5ee"/><text x="47" y={y(max*f)+4} textAnchor="end">{num(max*f)}</text></g>)}<line x1="61" x2="622" y1={y(today)} y2={y(today)} stroke="#7892b1" strokeWidth="2" strokeDasharray="5 5"/>{[{key:'before' as const,color:'#b4c1cf'},{key:'cash' as const,color:'#118568'}].map(s=><polyline key={s.key} points={x.monthly.map((m,i)=>`${61+i*51},${y(m[s.key])}`).join(' ')} fill="none" stroke={s.color} strokeWidth="3"/>)}{x.monthly.map((m,i)=><text key={i} x={61+i*51} y="192" textAnchor="middle">{MONTHS[m.month]}</text>)}<text x="55" y="18">R$/mês {x.partial?'· projeção parcial':''}</text></svg></div>;
 }
-export function ResultSummary({p,financed=false}:{p:SolarInput;financed?:boolean}){
- const {x,today,reference}=commercialModel(p),total=financed?x.financedTotal:x.cashTotal,difference=today-total,pct=today>0?Math.abs(difference)/today*100:null;
+// Comparação antes/depois com as contas reais vinculadas — os mesmos números
+// do Raio-X ("Antes e depois, com as contas reais"). Funciona na prévia
+// interna (calcula das faturas) e no documento do cliente (usa o resumo
+// pré-calculado da versão pública/modo cliente). Só com referência, nada é
+// renderizado: a referência já aparece em "Você paga hoje".
+export function RealBillComparison({p}:{p:SolarInput}){
+ const d=proposalBillComparison(p);
+ if(!d?.before||!d?.after)return null;
+ return <div className="real-bill-comparison" aria-label="Comparação das contas reais">
+  <div className="real-bill-cards">
+   <div><small>ANTES DO SOLAR · {d.before.reference}</small><strong>{money(d.before.total)}</strong><span>{num(d.before.consumption,2)} kWh no ciclo</span></div>
+   <div className="real-bill-after"><small>COM SOLAR · {d.after.reference}</small><strong>{money(d.after.total)}</strong><span>{num(d.after.compensatedKwh,2)} kWh compensados</span></div>
+   <div><small>DIFERENÇA ENTRE ESTAS CONTAS</small><strong>{d.difference===null?'A conferir':money(Math.abs(d.difference))}</strong><span>{d.difference===null?'Exige as duas faturas conciliadas.':d.difference>=0?'A menos na conta com solar.':'A mais na conta com solar.'}</span></div>
+  </div>
+  {(d.after.fioB!==null||d.after.lighting>0)&&<p className="commercial-note">Fio B / uso da rede: {d.after.fioB===null?'a conferir':money(d.after.fioB)}{d.after.lighting>0?` · Iluminação pública (CIP): ${money(d.after.lighting)}`:''}.</p>}
+  <p className="hint">São valores cobrados em períodos e consumos diferentes. A diferença histórica não garante a economia dos próximos meses.{d.complete?' Duas faturas conciliadas.':''}</p>
+ </div>;
+}
+export function ResultSummary({p,financed=false}:{p:SolarInput;financed?:boolean}){ const {x,today,reference}=commercialModel(p),total=financed?x.financedTotal:x.cashTotal,difference=today-total,pct=today>0?Math.abs(difference)/today*100:null;
  const positive=difference>=0,tone=reference.estimated?'attention':!positive?'negative':x.partial?'attention':'positive';
  return <div className={`commercial-result ${tone}`}><small>{positive?'REDUÇÃO DO DESEMBOLSO':'AUMENTO DO DESEMBOLSO'} {financed?'DURANTE O FINANCIAMENTO':'MENSAL À VISTA'}</small><strong>{pct===null?'A comparar':`${x.partial?'Estimativa · ':''}${num(pct,1)}%`}</strong><b>{money(Math.abs(difference))}/mês {positive?'a menos':'a mais'}</b><p>Frente a {reference.amount!==null?reference.label:'referência calculada'}. {reference.estimated?'Base em reais estimada. ':''}{x.partial?'Resultado condicionado ao uso direto e às cobranças destacadas.':''}</p></div>;
 }

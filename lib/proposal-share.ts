@@ -1,6 +1,10 @@
 import {clientSafeProject} from './admin-privacy.ts';
 import type {SolarInput} from './solar.ts';
-import type {BillReading} from './bill.ts';
+import {publicBill,publicBillComparison} from './client-bill-summary.ts';
+// Saneador da fatura mínima e suas listas vivem em lib/client-bill-summary.ts
+// (a rota pública e o modo cliente usam o mesmo); reexportados aqui para o
+// teste da lista de permissão.
+export {PUBLIC_BILL_FIELDS,BLOCKED_BILL_DEFAULTS,publicBill} from './client-bill-summary.ts';
 
 // Token do link público: 32 bytes aleatórios em hexadecimal. Só o hash é persistido.
 export function newShareToken():string{
@@ -42,7 +46,7 @@ export const PUBLIC_PROPOSAL_FIELDS=[
  // Aninhados com higienização própria (ver abaixo): cargas sem nomes,
  // fatura mínima, detalhes da proposta sem condições de pagamento, ajustes
  // só com fator/valor + confirmação, extras e materiais sem custo unitário.
- 'loads','billAnalysis','billAnalyses','solarComparison','proposalDetails',
+ 'loads','billAnalysis','billAnalyses','solarComparison','billComparison','proposalDetails',
  'billingAdjustment','compensationTax','calibratedCredit','systemReference','extras','materials',
  // Observações exibidas: sempre o texto genérico (o campo interno pode ter
  // anotações do dono; condições comerciais vão em escopo/detalhes).
@@ -66,30 +70,12 @@ export const BLOCKED_PROPOSAL_DEFAULTS:Record<string,unknown>={
 };
 // Fatura pública mínima: só os números que financialComparison() precisa para
 // reproduzir a conta atual (total, consumo, recorrente, quantidade tarifada e,
-// em sistema com solar, o consumo faturado). Todo o resto — cliente, documento,
-// unidade consumidora, referência/vencimento, classificação e flag de Tarifa
-// Social, histórico mês a mês, itens, tributos, notas do leitor, leituras do
-// medidor e saldos de crédito solar — fica fora.
-export const PUBLIC_BILL_FIELDS=['total','consumption','recurringTotal','nonRecurring','quantityKwh','hasSolar','solar'] as const;
-export const BLOCKED_BILL_DEFAULTS:Record<string,unknown>={
- sourceFileName:'',client:'',document:'',consumerUnit:'',accountCode:'',reference:'',dueDate:'',
- lighting:0,tariff:0,fioB:0,distributor:'',address:'',notes:[],phase:0,group:'',classification:'',
- special:false,unitTariff:0,tariffWithoutTaxes:0,measuredKwh:0,freeKwh:0,items:[],taxes:[],
- history:[],netEnergy:0,effectiveAverage:0,reconciledTotal:0,reconciliationDifference:0,
- readingDays:0,previousReading:'',currentReading:'',
-};
-function publicBill(bill:BillReading|null|undefined):BillReading|null{
- if(!bill)return null;
- // quantityKwh preserva o número exato da conta: quando a fatura é de Tarifa
- // Social (flag bloqueada), o cálculo interno usa o consumo, não a quantidade
- // tarifada — sem este ajuste a página pública divergiria da interna.
- const solar=bill.solar?{gridRegime:undefined,gridConsumption:0,injected:0,compensated:0,
-  billedConsumption:bill.solar.billedConsumption,compensationDebit:0,injectionCredit:0,
-  currentBalance:null,expiredCredits:null,history:[],meterReadings:[]}:undefined;
- return {...BLOCKED_BILL_DEFAULTS,total:bill.total,consumption:bill.consumption,
-  recurringTotal:bill.recurringTotal,nonRecurring:bill.nonRecurring,
-  quantityKwh:bill.special?bill.consumption:bill.quantityKwh,hasSolar:!!bill.hasSolar,solar} as BillReading;
-}
+// em sistema com solar, o consumo faturado) mais os que o documento exibe —
+// período (MM/AAAA), CIP total e kWh compensados (ver lib/client-bill-summary.ts).
+// Todo o resto — cliente, documento, unidade consumidora, referência/vencimento,
+// classificação e flag de Tarifa Social, histórico mês a mês, itens, tributos,
+// notas do leitor, leituras do medidor e saldos de crédito solar — fica fora.
+// As listas e o saneador vivem em lib/client-bill-summary.ts.
 // Inventário de equipamentos sem os nomes: só os números entram no cálculo de
 // consumo por cargas; "Geladeira duplex", "Ar-condicionado 12.000 BTU" e
 // demais itens da casa não atravessam.
@@ -127,12 +113,16 @@ export function publicProposalData(input:SolarInput):SolarInput{
  for(const key of PUBLIC_PROPOSAL_FIELDS)(out as unknown as Record<string,unknown>)[key]=(safe as unknown as Record<string,unknown>)[key];
  out.notes=CLIENT_NOTES;
  out.loads=publicLoads(safe.loads);
- // A fatura mínima sai do objeto ORIGINAL, não do clientSafeProject: ele
- // zera billAnalysis para a leitura só com sessão (achado 6), e a página
- // pública precisa dos números da conta atual (total/consumo/recorrente).
+ // A fatura mínima sai do objeto ORIGINAL (mesmo valor que o clientSafeProject
+ // já carrega desde 14/12/2026): a página pública precisa dos números da conta
+ // atual (total/consumo/recorrente/período).
+ // O resumo da comparação antes/depois também é calculado do objeto original:
+ // as faturas vinculadas (billAnalyses/solarComparison) não atravessam, e o
+ // documento não conseguiria recompor Fio B, CIP ou a diferença sem ele.
  out.billAnalysis=publicBill(input.billAnalysis);
  out.billAnalyses=[];
  out.solarComparison=null;
+ out.billComparison=publicBillComparison(input);
  out.proposalDetails=publicProposalDetails(safe.proposalDetails);
  out.billingAdjustment=publicBillingAdjustment(safe.billingAdjustment);
  out.compensationTax=publicCompensationTax(safe.compensationTax);
