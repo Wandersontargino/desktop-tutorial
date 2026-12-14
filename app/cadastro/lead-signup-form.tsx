@@ -2,18 +2,26 @@
 import {useState} from 'react';
 import {MessageCircle} from 'lucide-react';
 import {PUBLIC_LEAD_INTERESTS,PUBLIC_LEAD_INTEREST_LABELS,type PublicLeadInterest} from '@/lib/public-lead';
+import {markRegistered} from '@/lib/registration-gate';
 
 // Formulário de cadastro de lead — captura, não conta de usuário: sem senha,
 // sem login, sem área. Depois do cadastro, o visitante segue para o simulador
 // e para o WhatsApp. O campo `website` é o honeypot (invisível): precisa
 // ficar vazio; bot que o preenche é recusado pelo servidor.
-export default function LeadSignupForm(){
+//
+// Reutilizado pelo portão do simulador (fase 3): com `prefillBillValue` /
+// `prefillCity` o valor já digitado na ferramenta vem junto, e com
+// `onRegistered` o componente pai assume o fluxo após o sucesso (em vez da
+// tela de "Cadastro registrado"). Em ambos os casos o sucesso grava o
+// marcador `coopsun_registrado` no navegador, para o visitante ir direto à
+// ferramenta nas próximas visitas.
+export default function LeadSignupForm({prefillBillValue='',prefillCity='',onRegistered}:{prefillBillValue?:string;prefillCity?:string;onRegistered?:()=>void}){
  const [name,setName]=useState('');
  const [phone,setPhone]=useState('');
- const [city,setCity]=useState('');
+ const [city,setCity]=useState(prefillCity);
  const [interest,setInterest]=useState<PublicLeadInterest>('simulacao');
  const [email,setEmail]=useState('');
- const [billValue,setBillValue]=useState('');
+ const [billValue,setBillValue]=useState(prefillBillValue);
  const [status,setStatus]=useState<'idle'|'busy'|'ok'|'error'>('idle');
  const [error,setError]=useState('');
 
@@ -25,6 +33,10 @@ export default function LeadSignupForm(){
    const d=await r.json() as {error?:string;ok?:boolean};
    if(!r.ok)throw new Error(d.error||'Não foi possível registrar o cadastro.');
    setStatus('ok');
+   // Cadastro concluído: marca este navegador para ir direto à ferramenta
+   // nas próximas visitas (portão de funil, não autenticação).
+   markRegistered(typeof localStorage!=='undefined'?localStorage:undefined);
+   if(onRegistered)onRegistered();
   }catch(e){setStatus('error');setError(e instanceof Error?e.message:'Não foi possível registrar o cadastro.');}
  }
 

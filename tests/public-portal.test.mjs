@@ -174,3 +174,67 @@ test('simulador público: valor inválido é rejeitado sem inventar número',()=
   assert.throws(()=>simulatePublicBill(bad));
  }
 });
+
+// ---- (d) portão de cadastro das ferramentas (fase 3) ----------------------
+// Decisão do dono 14/12 ~16:41: a informação continua aberta, mas para USAR
+// as ferramentas gratuitas (simulador) é preciso se cadastrar primeiro.
+// O portão é de funil, não de segurança: o marcador vive só no navegador
+// (localStorage `coopsun_registrado`); a área privada continua sendo a única
+// parte com autenticação de verdade.
+import {isRegistered,markRegistered,REGISTRATION_MARKER_KEY} from '../lib/registration-gate.ts';
+import {readFileSync} from 'node:fs';
+
+class FakeStorage{
+ constructor(){this.map=new Map();}
+ getItem(k){return this.map.has(k)?this.map.get(k):null;}
+ setItem(k,v){this.map.set(k,v);}
+}
+
+test('portão: sem marcador o visitante não está registrado; após marcar, está',()=>{
+ const storage=new FakeStorage();
+ assert.equal(isRegistered(storage),false);
+ markRegistered(storage);
+ assert.equal(isRegistered(storage),true);
+ assert.equal(storage.getItem(REGISTRATION_MARKER_KEY),'1');
+});
+
+test('portão: marcador com outro valor não registra; storage ausente ou quebrado não quebra',()=>{
+ const storage=new FakeStorage();
+ storage.setItem(REGISTRATION_MARKER_KEY,'sim');
+ assert.equal(isRegistered(storage),false);
+ assert.equal(isRegistered(null),false);
+ assert.equal(isRegistered(undefined),false);
+ assert.equal(isRegistered({getItem(){throw new Error('sem storage');}}),false);
+ assert.doesNotThrow(()=>markRegistered(null));
+ assert.doesNotThrow(()=>markRegistered({setItem(){throw new Error('sem storage');}}));
+});
+
+test('portão: o marcador é o mesmo usado pelo simulador e pelo formulário de cadastro',()=>{
+ const simulator=readFileSync(new URL('../app/simulador/public-simulator.tsx',import.meta.url),'utf8');
+ const form=readFileSync(new URL('../app/cadastro/lead-signup-form.tsx',import.meta.url),'utf8');
+ assert.ok(simulator.includes("from '@/lib/registration-gate'"),'simulador importa o portão');
+ assert.ok(simulator.includes('isRegistered'),'simulador consulta o marcador antes de rodar a análise');
+ assert.ok(simulator.includes('LeadSignupForm'),'simulador embute o formulário de cadastro');
+ assert.ok(simulator.includes('prefillBillValue'),'simulador preserva o valor da conta digitado no cadastro');
+ assert.ok(simulator.includes('onRegistered'),'simulador roda a análise após o cadastro');
+ assert.ok(form.includes('markRegistered'),'formulário grava o marcador após o sucesso');
+ assert.ok(form.includes('onRegistered'),'formulário devolve o controle ao pai quando embutido');
+ assert.ok(!simulator.includes('sem cadastro'),'simulador não promete mais uso sem cadastro');
+});
+
+test('portão: home tem a entrada clara para as ferramentas gratuitas; /simulador e /cadastro sem promessa de uso sem cadastro',()=>{
+ const home=readFileSync(new URL('../app/page.tsx',import.meta.url),'utf8');
+ const simuladorPage=readFileSync(new URL('../app/simulador/page.tsx',import.meta.url),'utf8');
+ const cadastroPage=readFileSync(new URL('../app/cadastro/page.tsx',import.meta.url),'utf8');
+ assert.ok(home.includes('Cadastre-se e acesse as ferramentas gratuitas'),'home anuncia o cadastro das ferramentas');
+ assert.ok(simuladorPage.includes('cadastre-se e use as ferramentas gratuitas'),'página do simulador anuncia o cadastro');
+ assert.ok(!simuladorPage.includes('sem cadastro'),'página do simulador não promete uso sem cadastro');
+ assert.ok(cadastroPage.includes('sem passar pelo cadastro de novo'),'cadastro explica que o próximo uso é direto');
+});
+
+test('portão: informação, novidades e hub continuam abertos — nenhuma referência ao portão neles',()=>{
+ const home=readFileSync(new URL('../app/page.tsx',import.meta.url),'utf8');
+ const hub=home.slice(home.indexOf('Novidades e produções'));
+ assert.ok(!hub.includes('registration-gate')&&!hub.includes('coopsun_registrado'),'hub não passa pelo portão');
+ assert.ok(home.includes('https://youtu.be/rLj50jEUB6I'),'hub continua com os links abertos');
+});

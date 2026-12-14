@@ -1,15 +1,28 @@
 'use client';
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {MessageCircle,RotateCcw} from 'lucide-react';
 import {money,num} from '@/lib/solar';
 import {simulatePublicBill,type PublicSimulation} from '@/lib/public-simulator';
 import {whatsappUrl,simulationShareText} from '@/lib/whatsapp-share';
+import {isRegistered,markRegistered} from '@/lib/registration-gate';
+import LeadSignupForm from '../cadastro/lead-signup-form';
 
 // Simulador público — "Análise Gratuita da sua conta".
-// Fluxo guiado em 2 passos (só interface; o cálculo é o mesmo de
-// lib/solar.ts, sem tocar nele): 1) valor da conta → 2) resumo conferível +
-// WhatsApp. Não mostra investimento, custo, margem ou comissão (internos).
-// Não depende do D1 nem de contexto do dono.
+// Fluxo guiado (só interface; o cálculo é o mesmo de lib/solar.ts, sem
+// tocar nele): 1) valor da conta → 2) cadastro (portão, fase 3) → 3) resumo
+// conferível + WhatsApp. Não mostra investimento, custo, margem ou comissão
+// (internos). Não depende do D1 nem de contexto do dono.
+//
+// Portão de cadastro (decisão do dono 14/12 ~16:41): a ferramenta é visível
+// para todo mundo, mas para USAR é preciso se cadastrar primeiro. O
+// visitante já cadastrado (marcador `coopsun_registrado` no navegador) vai
+// direto à análise. O valor da conta já digitado é preservado: ele viaja
+// como pré-preenchimento do formulário de cadastro e, após o sucesso, a
+// análise roda com ele — sem o visitante digitar de novo.
+//
+// O portão é de funil, não de segurança: o marcador vive só no navegador e
+// o cálculo é 100% no cliente. A única parte com autenticação de verdade
+// continua sendo a área privada (/app).
 export default function PublicSimulator({compact=false}:{compact?:boolean}){
  const [bill,setBill]=useState('');
  const [consumption,setConsumption]=useState('');
@@ -17,8 +30,11 @@ export default function PublicSimulator({compact=false}:{compact?:boolean}){
  const [error,setError]=useState('');
  const [result,setResult]=useState<PublicSimulation|null>(null);
  const [name,setName]=useState('');
+ const [registered,setRegistered]=useState(false);
+ const [showGate,setShowGate]=useState(false);
+ useEffect(()=>{setRegistered(isRegistered(typeof localStorage!=='undefined'?localStorage:undefined));},[]);
 
- function simulate(){
+ function runSimulation(){
   setError('');
  const parseBr=(s:string)=>{const v=s.trim();if(!v)return NaN;return v.includes(',')?Number(v.replace(/\./g,'').replace(',','.')):Number(v);};
   const billValue=parseBr(bill);
@@ -26,6 +42,32 @@ export default function PublicSimulator({compact=false}:{compact?:boolean}){
   try{
    setResult(simulatePublicBill({billValue,consumptionKwh,city:city.trim()||undefined}));
   }catch(e){setError(e instanceof Error?e.message:'Informe o valor da conta.');}
+ }
+
+ function simulate(){
+  // Valida o valor antes do portão: sem valor válido, nem o cadastro é
+  // pedido — o erro é o mesmo de antes.
+  const v=bill.trim();
+  const parsed=v.includes(',')?Number(v.replace(/\./g,'').replace(',','.')):Number(v);
+  if(!v||!Number.isFinite(parsed)||parsed<=0){setError('Informe o valor da conta.');return;}
+  if(isRegistered(typeof localStorage!=='undefined'?localStorage:undefined)){runSimulation();return;}
+  setShowGate(true);
+ }
+
+ function handleRegistered(){
+  markRegistered(typeof localStorage!=='undefined'?localStorage:undefined);
+  setRegistered(true);
+  setShowGate(false);
+  runSimulation();
+ }
+
+ if(showGate){
+  return <section className="card section-card public-simulator" aria-label="Cadastre-se para ver a análise">
+   <div className="section-heading"><div><h3>Cadastre-se e veja a sua análise</h3><p>Você digitou R$ {bill.trim()} de conta — falta só o cadastro, grátis e sem senha, para a análise aparecer. O valor já vai junto, sem digitar de novo.</p></div></div>
+   <LeadSignupForm prefillBillValue={bill} prefillCity={city} onRegistered={handleRegistered}/>
+   <div className="button-row"><button className="btn secondary" type="button" onClick={()=>setShowGate(false)}>Voltar e corrigir o valor da conta</button></div>
+   <p className="hint">Sem senha e sem conta de usuário: é só um cadastro para a CoopSun entrar em contato. Depois dele, você usa as ferramentas gratuitas direto, sem passar pelo cadastro de novo.</p>
+  </section>;
  }
 
  if(result){
@@ -44,7 +86,6 @@ export default function PublicSimulator({compact=false}:{compact?:boolean}){
    <label className="field"><span>Seu nome (opcional, vai junto na mensagem)</span><input value={name} onChange={e=>setName(e.target.value)} placeholder="Como a CoopSun pode te chamar?" maxLength={300}/></label>
    <div className="button-row">
     <a className="btn whatsapp" href={whatsappUrl(share)} target="_blank" rel="noreferrer"><MessageCircle size={16}/>Enviar no WhatsApp</a>
-    <a className="btn secondary" href="/cadastro">Cadastre-se e receba a análise</a>
     <button className="btn secondary" type="button" onClick={()=>{setResult(null);setError('');}}><RotateCcw size={16}/>Refazer</button>
    </div>
    <p className="hint">O resumo abre no WhatsApp da CoopSun com os valores desta simulação. Nada é enviado sem você conferir e tocar em enviar.</p>
@@ -52,7 +93,7 @@ export default function PublicSimulator({compact=false}:{compact?:boolean}){
  }
 
  return <section className="card section-card public-simulator" aria-label="Análise gratuita da sua conta">
-  <div className="section-heading"><div><h3>Análise Gratuita da sua conta</h3><p>Descubra quanto a sua conta pode cair com energia solar — sem cadastro e sem compromisso.</p></div></div>
+  <div className="section-heading"><div><h3>Análise Gratuita da sua conta</h3><p>Descubra quanto a sua conta pode cair com energia solar — cadastre-se e use grátis, sem compromisso.</p></div></div>
   <div className="form-grid">
    <label className="field"><span>Quanto você paga de luz por mês? (R$)</span><input inputMode="decimal" value={bill} onChange={e=>setBill(e.target.value)} placeholder="Ex.: 613,86" required/></label>
    <label className="field"><span>Consumo em kWh/mês (opcional)</span><input inputMode="decimal" value={consumption} onChange={e=>setConsumption(e.target.value)} placeholder="Se souber, ex.: 409"/></label>
@@ -60,7 +101,7 @@ export default function PublicSimulator({compact=false}:{compact?:boolean}){
   </div>
   {error&&<p className="pending-note" role="alert">{error}</p>}
   <div className="button-row"><button className="btn primary" type="button" onClick={simulate}>Ver minha análise</button></div>
-  <p className="hint">Sem o consumo, ele é estimado a partir do valor da conta e da tarifa de referência — e aparece como estimado no resumo. Nenhum dado é salvo nesta simulação; só vai para a CoopSun o que você enviar no WhatsApp ou no cadastro.</p>
+  <p className="hint">{registered?'Você já está cadastrado — a análise aparece direto.':'Para ver a sua análise, cadastre-se primeiro: é grátis, sem senha e leva menos de 1 minuto. Depois do cadastro, você usa as ferramentas gratuitas direto.'} Sem o consumo, ele é estimado a partir do valor da conta e da tarifa de referência — e aparece como estimado no resumo. Nenhum dado é salvo nesta simulação; só vai para a CoopSun o que você enviar no WhatsApp ou no cadastro.</p>
   {!compact&&<p className="hint">Caso verificado em Ananindeua (409 kWh): conta de R$ 613,86 para R$ 131,02 — economia de R$ 482,83/mês. É um exemplo real, não uma promessa: cada casa tem o seu número.</p>}
  </section>;
 }

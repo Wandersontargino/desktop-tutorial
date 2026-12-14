@@ -107,6 +107,45 @@ flutuante do layout raiz também continua nas páginas públicas.
 - Build (`run-framework.mjs build`): ok — rotas `/`, `/app`, `/cadastro`,
   `/simulador`, `/api/leads/public` listadas.
 
+## Fase 3 — portão de cadastro nas ferramentas gratuitas (2026-12-14)
+
+Decisão do dono 14/12 ~16:41: a informação (energia solar, novidades,
+produções) continua aberta sem cadastro, mas para USAR as ferramentas
+gratuitas (hoje o simulador / "Análise Gratuita da sua conta") a pessoa tem
+que se cadastrar primeiro — "Cadastre-se e tem acesso às ferramentas
+gratuitas". Branch `fix/portao-cadastro-ferramentas-2026-12-14`, a partir de
+`9cde0f0`.
+
+- O visitante VÊ a ferramenta (valor da conta, consumo, cidade), mas ao
+  clicar em "Ver minha análise" sem estar cadastrado aparece primeiro o
+  formulário de cadastro, embutido no fluxo (`LeadSignupForm` reutilizado,
+  com `prefillBillValue`/`prefillCity` e `onRegistered`). O valor da conta
+  já digitado é preservado: vai pré-preenchido no cadastro e, após o
+  sucesso, a análise roda com ele — sem digitar de novo. O cálculo
+  (`lib/solar.ts`) não foi tocado (diff zero); o endpoint
+  `POST /api/leads/public` não mudou (mesma validação, honeypot e rate
+  limit); nenhuma senha ou conta de usuário foi criada.
+- Marcador no navegador: após o `201`, o formulário grava
+  `localStorage['coopsun_registrado']='1'` (`lib/registration-gate.ts`:
+  `isRegistered`/`markRegistered`, tolerante a storage ausente ou quebrado).
+  Na visita seguinte o visitante vai direto à análise. O cadastro via
+  `/cadastro` grava o mesmo marcador.
+- Entrada clara na home: o botão do hero agora diz "Cadastre-se e acesse as
+  ferramentas gratuitas". As páginas `/simulador` e `/cadastro` não prometem
+  mais uso sem cadastro; o hub de produções e as novidades continuam
+  abertos, sem portão.
+- **Honestidade: o portão é de funil, não barreira de segurança.** O
+  marcador vive só no navegador e o cálculo é 100% no cliente — quem apagar
+  o marcador (ou trocar de navegador) vê o cadastro de novo, e nada aqui
+  protege dado algum. A única parte com autenticação de verdade continua
+  sendo a área privada (`/app`, login + PIN).
+- Verificação: testes 298/298 (293 da fase 2 + 5 novos em
+  `tests/public-portal.test.mjs`, seção (d)); typecheck limpo; build ok.
+  Verificação na tela (navegador) fica para o coordenador: visitante novo
+  sem marcador → cadastro primeiro; cadastro completo → análise + botão
+  wa.me; visita seguinte → direto; informação/hub sem cadastro; área
+  privada fechada; vista mobile.
+
 ## Próximos passos
 
 - Verificar a publicação do Reel "7 coisas que uma IA faz pela CoopSun"

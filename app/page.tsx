@@ -29,7 +29,7 @@ export default function Home(){
    <div className="button-row">
     <a className="btn primary" href="#simulador">Análise Gratuita da conta <ArrowRight size={16}/></a>
     <a className="btn whatsapp" href="https://wa.me/5591988881609?text=Ol%C3%A1%2C%20CoopSun!%20Quero%20conversar%20sobre%20energia%20solar." target="_blank" rel="noreferrer"><MessageCircle size={16}/>Falar no WhatsApp</a>
-    <a className="btn secondary" href="/cadastro">Cadastre-se</a>
+    <a className="btn secondary" href="/cadastro">Cadastre-se e acesse as ferramentas gratuitas</a>
    </div>
   </header>
 
