@@ -12,6 +12,7 @@ export const metadata:Metadata={
 // documento aparece aqui: só conteúdo público e links já publicados e
 // verificados (fontes em docs/frente-publica-fase-2.md).
 const HUB=[
+ {kind:'Instagram · Reel',date:'14/12/2026',title:'7 coisas que uma IA faz pela CoopSun',desc:'Sete coisas que uma IA faz pela CoopSun, com o placar honesto: zero leads, zero propostas enviadas, zero vendas.',url:'https://www.instagram.com/reel/Dg4xhuVsPpJ/'},
  {kind:'YouTube · vídeo longo',date:'14/12/2026',title:'Fio B a 75% em 2027: quanto sobra da sua economia com solar?',desc:'Conta ano a ano, com o caso verificado de Ananindeua e a ECR como estimativa preliminar.',url:'https://youtu.be/rLj50jEUB6I'},
  {kind:'Instagram · Reel',date:'13/12/2026',title:'Ar ligado 24h: quantas placas?',desc:'Ar de 12.000 BTUs ligado o dia todo ≈ 168 kWh/mês: 3 placas, com a conta no vídeo.',url:'https://www.instagram.com/reel/Dgmx9LDTfZn/'},
  {kind:'YouTube · Short',date:'13/12/2026',title:'Ar-condicionado ligado 24h: quantas placas solares precisa?',desc:'A mesma conta do Reel, em formato curto.',url:'https://youtube.com/shorts/IM5qRTzRz50'},
