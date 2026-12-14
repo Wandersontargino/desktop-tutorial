@@ -43,7 +43,7 @@ export const PUBLIC_PROPOSAL_FIELDS=[
  // fatura mínima, detalhes da proposta sem condições de pagamento, ajustes
  // só com fator/valor + confirmação, extras e materiais sem custo unitário.
  'loads','billAnalysis','billAnalyses','solarComparison','proposalDetails',
- 'billingAdjustment','compensationTax','systemReference','extras','materials',
+ 'billingAdjustment','compensationTax','calibratedCredit','systemReference','extras','materials',
  // Observações exibidas: sempre o texto genérico (o campo interno pode ter
  // anotações do dono; condições comerciais vão em escopo/detalhes).
  'notes',
@@ -109,6 +109,11 @@ function publicBillingAdjustment(a:SolarInput['billingAdjustment']){
 function publicCompensationTax(c:SolarInput['compensationTax']){
  return c?{perKwh:c.perKwh,source:'',reference:'',confirmed:c.confirmed}:c??null;
 }
+// Base de crédito calibrada (§8.3): só kWh, meses e confirmação atravessam;
+// a fonte (referência da fatura) fica fora, como nos demais ajustes.
+function publicCalibratedCredit(c:SolarInput['calibratedCredit']){
+ return c?{kwh:c.kwh,months:c.months,source:'',reference:'',confirmed:c.confirmed}:c??null;
+}
 function publicSystemReference(r:SolarInput['systemReference']){
  return r?{modules:r.modules,moduleW:r.moduleW,inverterKw:r.inverterKw,monthlyKwh:r.monthlyKwh,investment:r.investment,source:'',paymentTerms:''}:r??null;
 }
@@ -131,6 +136,7 @@ export function publicProposalData(input:SolarInput):SolarInput{
  out.proposalDetails=publicProposalDetails(safe.proposalDetails);
  out.billingAdjustment=publicBillingAdjustment(safe.billingAdjustment);
  out.compensationTax=publicCompensationTax(safe.compensationTax);
+ out.calibratedCredit=publicCalibratedCredit(safe.calibratedCredit);
  out.systemReference=publicSystemReference(safe.systemReference);
  out.extras=(safe.extras??[]).map(e=>({...e,unit:0}));
  out.materials=safe.materials?safe.materials.map(m=>({...m,unitCost:null,includedInBase:true})):safe.materials;

@@ -44,6 +44,9 @@ const kitchenSinkInput=()=>({...structuredClone(DEFAULT_INPUT),
  systemReference:{modules:10,moduleW:610,inverterKw:5,monthlyKwh:500,investment:20000,source:'FONTE INTERNA',paymentTerms:'condição interna'},
  billingAdjustment:{factor:1.02,reference:'REF-INTERNA',source:'FONTE INTERNA',confirmed:true},
  compensationTax:{perKwh:0.1,source:'FONTE INTERNA',reference:'REF-INTERNA',confirmed:true},
+ // Base de crédito calibrada (§8.3): o número atravessa para a página pública
+ // (sem ele os cálculos divergiriam); a fonte fica fora, como nos ajustes.
+ calibratedCredit:{kwh:1300,months:1,source:'FONTE INTERNA',reference:'REF-INTERNA',confirmed:false},
  selfUseBasis:{kind:'assumption',percent:35,source:'FONTE INTERNA',reference:'REF-INTERNA',confirmed:true},
  proposalDetails:{moduleBrand:'Marca X',inverterBrand:'Inversor Y',moduleWarranty:'25 anos',inverterWarranty:'10 anos',installationWarranty:'5 anos',performanceWarranty:'25 anos',delivery:'30 dias',exclusions:'Obras civis',support:'Suporte 5 anos',paymentTerms:'condição de pagamento INTERNA'},
  leadIntake:{source:'simulador',externalId:'x',billValue:450,receivedAt:'2026-12-06T00:00:00.000Z',estimatedConsumption:false,pendingFields:[]},
@@ -60,7 +63,7 @@ test('achado 12: toda chave de SolarInput está classificada (pública ou bloque
   assert.ok(!(pub.has(key)&&blocked.has(key)),`chave nas duas listas: ${key}`);
  }
  // Chaves opcionais do tipo, fora do DEFAULT_INPUT, também classificadas.
- for(const key of ['systemType','inverterReadings','selfUseBasis','billingAdjustment','sizingBasis','technicalFees','materials','consumptionScenario','futureConsumption','technicalArea','proposalDetails','analysisView','generationSuggestion','commissionBasis','minimumProfit','minimumNetMargin','crmStage']){
+ for(const key of ['systemType','inverterReadings','selfUseBasis','billingAdjustment','sizingBasis','technicalFees','materials','consumptionScenario','futureConsumption','technicalArea','proposalDetails','analysisView','generationSuggestion','commissionBasis','minimumProfit','minimumNetMargin','crmStage','calibratedCredit']){
   assert.ok(pub.has(key)||blocked.has(key),`chave opcional sem decisão explícita: ${key}`);
  }
 });
@@ -86,6 +89,8 @@ test('achado 12: objeto público não serializa nada além da lista de permissã
  assert.equal(pub.systemReference.source,'');assert.equal(pub.systemReference.paymentTerms,'');assert.equal(pub.systemReference.investment,20000);
  assert.equal(pub.billingAdjustment.reference,'');assert.equal(pub.billingAdjustment.factor,1.02);
  assert.equal(pub.compensationTax.source,'');assert.equal(pub.compensationTax.perKwh,0.1);
+ assert.equal(pub.calibratedCredit.kwh,1300);assert.equal(pub.calibratedCredit.months,1);
+ assert.equal(pub.calibratedCredit.source,'');assert.equal(pub.calibratedCredit.reference,'');assert.equal(pub.calibratedCredit.confirmed,false);
  assert.equal(pub.selfUseBasis,null);assert.equal(pub.technicalFees,null);assert.equal(pub.technicalArea,null);
  assert.equal(pub.extras[0].unit,0);assert.equal(pub.materials[0].unitCost,null);assert.equal(pub.materials[0].includedInBase,true);
  // Cargas: nomes apagados, matemática preservada.

@@ -30,6 +30,7 @@ export const inputSchema=z.object({
  startMonth:n(0,11).int().default(0),
  solarComparison:z.object({bill:billAnalysisSchema,fileName:text(300)}).nullable().default(null),
  compensationTax:z.object({perKwh:n(0,10),source:text(1500),reference:text(100),confirmed:z.boolean()}).nullable().default(null),
+ calibratedCredit:z.object({kwh:n(0,1e6),months:n(1,12).int(),source:text(1500),reference:text(100),confirmed:z.boolean()}).nullable().default(null),
  fioBReference:z.object({agent:text(100),group:text(10),social:z.boolean(),at:text(10),start:text(10),end:text(10),resolution:text(300),net:n(0,10),source:text(1500),generatedAt:text(40),checkedAt:text(40),retrieval:z.enum(['live','snapshot']).optional(),capturedAt:text(10).optional(),taxFactor:n(1,3),taxBillReference:text(100)}).nullable().default(null),
  comparisonBasis:z.enum(['invoice','annual']).default('invoice'),fiscal:fiscalSchema.nullable().default(null),recurringCharges:z.array(z.object({id:text(100),label:text(),amount:n(),kind:z.enum(['flag','other'])})).max(50).nullable().default(null),
  client:text(),phone:text(40),email:text(),document:text(40),city:text(),address:text(800),clientId:text(100).default(''),
@@ -55,6 +56,7 @@ export const inputSchema=z.object({
  if(p.technicalArea&&((p.technicalArea.lengthM===null)!==(p.technicalArea.widthM===null)))c.addIssue({code:'custom',message:'Informe comprimento e largura do módulo, ou deixe ambos vazios para usar a área unitária de referência.',path:['technicalArea']});
  if(p.referenceMode&&(!p.systemReference||!p.systemReference.source.trim()))c.addIssue({code:'custom',message:'Informe o documento do sistema de referência.',path:['systemReference']});
  if(p.compensationTax?.confirmed&&!p.compensationTax.source.trim())c.addIssue({code:'custom',message:'Informe a fonte do encargo SCEE confirmado.',path:['compensationTax','source']});
+ if(p.calibratedCredit?.confirmed&&!p.calibratedCredit.source.trim())c.addIssue({code:'custom',message:'Informe a fonte da base de crédito calibrada.',path:['calibratedCredit','source']});
  if(p.fiscal){const f=p.fiscal;if(f.taxes.ICMS.rate!==null&&f.taxes.PIS.rate!==null&&f.taxes.COFINS.rate!==null&&f.taxes.ICMS.rate+f.taxes.PIS.rate+f.taxes.COFINS.rate>=100)c.addIssue({code:'custom',message:'Confira as alíquotas: a soma deve ser inferior a 100%.',path:['fiscal','taxes']});}
  if(p.margin+p.taxes+p.commission>=95)c.addIssue({code:'custom',message:'Margem, tributos e comissão devem somar menos de 95%.',path:['margin']});
  if(p.commissionBasis==='profit'&&1-p.taxes/100-p.margin/100/(1-p.commission/100)<=.01)c.addIssue({code:'custom',message:'A margem desejada é incompatível com os tributos e a comissão sobre o lucro.',path:['commission']});

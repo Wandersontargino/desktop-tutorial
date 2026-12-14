@@ -170,8 +170,12 @@ test('lead com dados da conta usa o consumo real e reduz as pendências',()=>{
  assert.equal(draft.document,'');assert.equal(draft.address,'');assert.equal(draft.consumerUnit,'');
  assert.equal(inputSchema.safeParse(draft).success,true);
  const estimated=draftProposalFromLead(lead({billValue:574.88}),'2026-12-08T12:00:00.000Z');
- assert.equal(estimated.consumption,433);
- assert.ok(calculate(draft).avgConsumption<calculate(estimated).avgConsumption);
+ // §8.4 (calibração Fio B 14/12/2026): o valor da conta inclui a CIP, então
+ // a estimativa desconta a CIP da faixa — 574,88 → 390 kWh (era 433 sem o
+ // desconto). Fica abaixo da média real (410,1) porque a CIP real da fatura
+ // do exemplo (R$ 35) é menor que a CIP da faixa (R$ 57,03).
+ assert.equal(estimated.consumption,390);
+ assert.ok(calculate(estimated).avgConsumption<433);
 });
 
 test('intake carrega município e classe da CIP, com padrão declarado quando ausentes',()=>{

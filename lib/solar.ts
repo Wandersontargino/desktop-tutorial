@@ -33,6 +33,12 @@ export type SolarInput={
  startMonth?:number;
  solarComparison?:{bill:BillReading;fileName:string}|null;
  compensationTax?:{perKwh:number;source:string;reference:string;confirmed:boolean}|null;
+ // Base de crédito calibrada pela fatura GD2 (§8.3 da análise Fio B Vasco,
+ // 13/12/2026): média de 12 meses do compensado observado — ou o compensado
+ // do mês de referência, quando houver só 1 fatura. Só existe quando o dono
+ // aplica as despesas observadas da fatura (observedProjectionCharges); sem
+ // ela, vale o modelo (autoconsumo 35% + reserva 30%).
+ calibratedCredit?:{kwh:number;months:number;source:string;reference:string;confirmed:boolean}|null;
  fioBReference?:(OfficialFioB&{taxFactor:number;taxBillReference:string})|null;
  comparisonBasis?:'invoice'|'annual';fiscal?:FiscalConfig|null;recurringCharges?:RecurringCharge[]|null;
  client:string;phone:string;email:string;document:string;city:string;address:string;clientId?:string;loads:Load[];useLoadConsumption:boolean;
@@ -56,6 +62,7 @@ export const DEFAULT_INPUT:SolarInput={
  referenceMode:false,systemReference:null,
  startMonth:0,
  solarComparison:null,compensationTax:null,
+ calibratedCredit:null,
  fioBReference:null,
  comparisonBasis:'invoice',fiscal:null,recurringCharges:null,client:'',phone:'',email:'',document:'',city:'Ananindeua • PA',address:'',clientId:'',loads:[],useLoadConsumption:false,billAnalyses:[],projectMode:'new',isSimulation:false,existingSystemKwp:0,existingGenerationMonthly:0,
  reservePct:30,autoTarget:true,criticalMonth:false,billReference:'',consumerUnit:'',billTotal:0,billConsumption:0,billText:'',billFileName:'',billReviewed:false,billAnalysis:null,
@@ -102,6 +109,15 @@ export function compensationTaxPerKwh(p:SolarInput,year:number){
 export function monthlyBill(consumption:number,generation:number,p:SolarInput,year:number,escalation=1,openingCredits=0){
  const direct=Math.min(consumption,generation*p.selfUse/100),imported=Math.max(0,consumption-direct),injected=Math.max(0,generation-direct);
  const adjustment=p.billingAdjustment?.factor??1,billableImported=imported*adjustment;
+ // Base de crédito calibrada pela fatura GD2 (§8.3): o compensado observado
+ // (média de 12 meses, ou o mês de referência com 1 fatura só) substitui o
+ // crédito modelado. A casa real compensa ~100% do retirado; o modelo
+ // (autoconsumo 35% + reserva) travava o crédito em ~54,5% do consumo e
+ // subestimava o Fio B. A base não é limitada pelo retirado modelado: o
+ // retirado modelado herda o mesmo autoconsumo assumido, e a fatura real
+ // mostra compensação acima dele (créditos acumulados e outra UC). Sem
+ // fatura GD2 aplicada, vale o modelo atual.
+ const calibratedKwh=p.calibratedCredit&&p.calibratedCredit.kwh>0?p.calibratedCredit.kwh:null;
  // A distribuidora compensa até o consumo retirado. O custo de
  // disponibilidade (mínimo da ligação × tarifa) é piso da energia quando há
  // consumo líquido positivo abaixo do mínimo; quando a compensação SCEE
@@ -109,7 +125,7 @@ export function monthlyBill(consumption:number,generation:number,p:SolarInput,ye
  // não lança item de disponibilidade — cobram-se a parcela Fio B e os
  // tributos do benefício sobre os kWh compensados. No GD1 (legacy) o piso
  // clássico permanece.
- const credit=Math.min(injected+Math.max(0,openingCredits),billableImported),uncovered=Math.max(0,billableImported-credit);
+ const credit=calibratedKwh!==null?calibratedKwh:Math.min(injected+Math.max(0,openingCredits),billableImported),uncovered=Math.max(0,billableImported-credit);
  const energy=uncovered*p.tariff*escalation,grid=credit*p.fioB*escalation*fioFactor(year,p.regime,p.post2028),floor=p.phase*p.tariff*escalation;
  const compensationTax=credit*compensationTaxPerKwh(p,year)*escalation;
  const energyTerm=p.regime!=='legacy'&&credit>0&&uncovered<=0?0:Math.max(floor,energy);

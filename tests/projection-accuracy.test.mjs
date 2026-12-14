@@ -93,3 +93,82 @@ test('encargo SCEE fracionário é arredondado apenas após a composição do ce
  assert.equal(f.total,x.after);
  assert.equal(roundMoney(x.after+x.installment+x.maintenance),x.financedTotal);
 });
+
+// --- Calibração da base de crédito pela fatura GD2 (§8.3, análise Fio B 13/12/2026) ---
+// Fatura GD2 sintética com os números da análise (Cliente B, 10/2026):
+// compensado 999,28 kWh; Fio B R$ 288,68; SCEE R$ 137,84; CIP R$ 142,52;
+// bandeira R$ 0,21; total R$ 569,25. Conta-contrato e cliente fictícios.
+const gd2Bill=(over={})=>({
+ sourceFileName:'',hasSolar:true,client:'Cliente Fictício',document:'',consumerUnit:'UC-FICTICIA',accountCode:'3000000000',
+ reference:'10/2026',dueDate:'',consumption:1015,total:569.25,lighting:142.52,tariff:1.326789,fioB:0.288888,distributor:'Equatorial Pará',address:'',notes:[],
+ phase:50,group:'B1',classification:'',special:false,unitTariff:0,tariffWithoutTaxes:0,measuredKwh:1015,quantityKwh:1015,freeKwh:0,
+ solar:{gridRegime:'GD2',gridConsumption:1015,injected:944,compensated:999.28,billedConsumption:1015,compensationDebit:935.02,injectionCredit:-935.02,currentBalance:492.29,expiredCredits:null,history:[],meterReadings:[]},
+ items:[
+  {label:'Consumo Compensado (kWh)',amount:935.02,category:'compensation',recurring:true},
+  {label:'Energia Ativa Injetada (kWh)',amount:-883.30,category:'injection',recurring:true},
+  {label:'Energia Inj. mUC (kWh)',amount:-51.72,category:'injection',recurring:true},
+  {label:'Uso da rede / Fio B · lançamento explícito',amount:288.68,category:'other',recurring:true},
+  {label:'Benefício Tarifário Bruto SCEE',amount:649.80,category:'benefit',recurring:true},
+  {label:'Benefício Tarifário Líquido SCEE',amount:-511.96,category:'benefit',recurring:true},
+  {label:'Adicional Bandeira',amount:0.21,category:'flag',recurring:true},
+  {label:'Cip-Ilum Pub Pref Munic',amount:142.52,category:'fixed',recurring:true},
+ ],
+ taxes:[],history:[],recurringTotal:569.25,nonRecurring:0,netEnergy:0,effectiveAverage:0,reconciledTotal:569.25,reconciliationDifference:0,
+ readingDays:30,previousReading:'',currentReading:'',...over});
+
+test('despesas observadas GD2 calibram a base de crédito pelo compensado da fatura',()=>{
+ const b=gd2Bill(),p=input({billAnalysis:b,billAnalyses:[b],projectMode:'new',selfUse:35,tariff:1.326789,lighting:0,otherFixed:0});
+ const r=reproduceInvoice(b);assert.equal(r.difference,0);assert.equal(r.complete,true);
+ const next=observedProjectionCharges(p,b);
+ assert.equal(next.calibratedCredit.kwh,999.28);assert.equal(next.calibratedCredit.months,1);assert.equal(next.calibratedCredit.confirmed,false);
+ assert.equal(next.fioB.toFixed(5),'0.48148');assert.equal(next.compensationTax.perKwh.toFixed(5),'0.13794');
+ // Sem a calibração, o mesmo projeto usa o crédito modelado (teto ~54,5%).
+ const modeled=monthlyBill(1015,1200,p,2026);
+ assert.ok(modeled.credit<700);
+ // Com a calibração, o mês de referência reproduz a fatura real ao centavo.
+ const calibrated=monthlyBill(1015,1200,next,2026);
+ assert.equal(calibrated.credit,999.28);assert.equal(roundMoney(calibrated.grid),288.68);assert.equal(roundMoney(calibrated.compensationTax),137.84);
+ assert.equal(roundMoney(calibrated.after),569.25);
+ assert.equal(inputSchema.safeParse(next).success,true);
+});
+
+test('base calibrada é a média de 12 meses do compensado observado; sem fatura GD2 vale o modelo',()=>{
+ // Fatura mais antiga com total divergente dos itens (R$ 600 vs R$ 569,25):
+ // não reconcilia e fica fora da média.
+ const older=gd2Bill({reference:'09/2026',total:600,solar:{gridRegime:'GD2',gridConsumption:900,injected:850,compensated:800.72,billedConsumption:900,compensationDebit:0,injectionCredit:0,currentBalance:null,expiredCredits:null,history:[],meterReadings:[]}});
+ const b=gd2Bill(),p=input({billAnalysis:b,billAnalyses:[older,b],projectMode:'new',selfUse:35,tariff:1.326789,lighting:0,otherFixed:0});
+ assert.equal(reproduceInvoice(older).complete,false);
+ const next=observedProjectionCharges(p,b);
+ assert.equal(next.calibratedCredit.kwh,999.28);assert.equal(next.calibratedCredit.months,1);
+ // Duas faturas GD2 reconciliadas: a base é a média do compensado observado.
+ const olderOk=gd2Bill({reference:'09/2026',consumption:900,total:438.34,solar:{gridRegime:'GD2',gridConsumption:900,injected:850,compensated:800.72,billedConsumption:900,compensationDebit:749.23,injectionCredit:-795.34,currentBalance:null,expiredCredits:null,history:[],meterReadings:[]},
+  items:[
+   {label:'Consumo Compensado (kWh)',amount:749.23,category:'compensation',recurring:true},
+   {label:'Energia Ativa Injetada (kWh)',amount:-795.34,category:'injection',recurring:true},
+   {label:'Uso da rede / Fio B · lançamento explícito',amount:231.32,category:'other',recurring:true},
+   {label:'Benefício Tarifário Bruto SCEE',amount:520.63,category:'benefit',recurring:true},
+   {label:'Benefício Tarifário Líquido SCEE',amount:-410.23,category:'benefit',recurring:true},
+   {label:'Adicional Bandeira',amount:0.21,category:'flag',recurring:true},
+   {label:'Cip-Ilum Pub Pref Munic',amount:142.52,category:'fixed',recurring:true},
+  ]});
+ assert.equal(reproduceInvoice(olderOk).complete,true);
+ const avg=observedProjectionCharges({...p,billAnalyses:[olderOk,b]},b);
+ assert.equal(avg.calibratedCredit.kwh,900);assert.equal(avg.calibratedCredit.months,2);
+ // Fatura de outro cliente não entra na média nem autoriza a calibração.
+ assert.throws(()=>observedProjectionCharges(p,{...b,accountCode:'outro-contrato'}));
+ // Sem fatura GD2 aplicada, monthlyBill não usa base calibrada.
+ const plain=input({consumption:1000,selfUse:35});
+ assert.equal(plain.calibratedCredit,null);
+ assert.ok(monthlyBill(1000,1200,plain,2026).credit<1000);
+});
+
+test('estimativa de consumo a partir do valor desconta a CIP da faixa (§8.4)',async()=>{
+ const {draftProposalFromLead}=await import('../lib/lead-intake.ts');
+ const lead={name:'Cliente Fictício',city:'Ananindeua • PA',billValue:1600,source:'simulador',contact:'',phone:'',email:'',externalId:'teste-1600'};
+ const draft=draftProposalFromLead(lead,'2026-12-13T12:00:00.000Z');
+ // Ananindeua residencial acima de 1.000 kWh: CIP R$ 178,21; (1.600 − 178,21) ÷ 1,326789 = 1.072 kWh (era 1.206 sem o desconto).
+ assert.equal(draft.consumption,1072);
+ assert.equal(draft.lighting,178.21);
+ assert.equal(draft.leadIntake.estimatedConsumption,true);
+ assert.ok(draft.leadIntake.pendingFields.includes('fatura'));
+});

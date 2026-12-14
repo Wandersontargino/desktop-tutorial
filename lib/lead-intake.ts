@@ -112,13 +112,22 @@ export function profileFromLead(lead:LeadInput):ClientProfile{
 export function draftProposalFromLead(lead:LeadInput,receivedAt:string):SolarInput{
  const {phone,email}=leadContact(lead),stats=billStats(lead);
  const hasRealConsumption=stats.billConsumption>0;
- const estimatedConsumption=Math.max(1,Math.round(lead.billValue/DEFAULT_INPUT.tariff));
- const sizingConsumption=hasRealConsumption?(stats.average??stats.billConsumption):estimatedConsumption;
- const monthlyConsumption=Array(12).fill(sizingConsumption);
- stats.history.forEach(h=>{monthlyConsumption[Number(h.period.slice(5))-1]=h.kwh;});
  // Município + classe da CIP: do cadastro/fatura quando vierem; ausentes,
  // assumem Ananindeua/residencial de forma declarada (pendência registrada).
  const cip=cipConfigFor(lead.municipality??lead.city,lead.cipClass??lead.classification,{billCip:lead.lighting??null});
+ // §8.4: o valor da conta inclui a CIP; estimar o consumo sem descontá-la
+ // superestima o sistema em ~12% (R$ 1.600 → 1.206 kWh em vez de 1.072 kWh).
+ // Desconta a CIP da faixa e repete até a faixa estabilizar (no máx. 3 vezes).
+ let estimatedConsumption=Math.max(1,Math.round(lead.billValue/DEFAULT_INPUT.tariff));
+ for(let i=0;i<3;i++){
+  const bandCip=cipForBand(cip.municipality,cip.cipClass,estimatedConsumption,cip.billCip).value;
+  const next=Math.max(1,Math.round((lead.billValue-bandCip)/DEFAULT_INPUT.tariff));
+  if(next===estimatedConsumption)break;
+  estimatedConsumption=next;
+ }
+ const sizingConsumption=hasRealConsumption?(stats.average??stats.billConsumption):estimatedConsumption;
+ const monthlyConsumption=Array(12).fill(sizingConsumption);
+ stats.history.forEach(h=>{monthlyConsumption[Number(h.period.slice(5))-1]=h.kwh;});
  const cipAtSizing=cipForBand(cip.municipality,cip.cipClass,sizingConsumption,cip.billCip);
  const cipPending=[...(cip.declaredDefault?['município e classe da CIP']:[]),...(cipAtSizing.status==='estimativa'||cipAtSizing.status==='provisorio'?['CIP (a confirmar na fatura)']:[])];
  const pendingFields=hasRealConsumption?[...(lead.tariff?[]:['tarifa']),...cipPending,'custos','irradiação (HSP)']:['fatura','consumo (kWh)','tarifa',...cipPending,'custos','irradiação (HSP)'];
