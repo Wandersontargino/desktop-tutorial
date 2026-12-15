@@ -1,4 +1,21 @@
 # Copied Sites are standalone projects and cannot inherit the monorepo policy.
+# Exceção pontual 15/12/2026: patch de segurança Next.js 16.5.2, autorizado pelo
+# fundador. O minimumReleaseAge (7 dias) barra pacotes publicados hoje; a exceção
+# cobre só a versão 16.5.2 e pode ser removida quando ela envelhecer (a partir de
+# 22/12/2026 o CI passa sem ela). Não afrouxa a regra para nenhum outro pacote.
+minimumReleaseAgeExclude:
+  - 'next@16.5.2'
+  - 'eslint-config-next@16.5.2'
+  - '@next/env@16.5.2'
+  - '@next/eslint-plugin-next@16.5.2'
+  - '@next/swc-darwin-arm64@16.5.2'
+  - '@next/swc-darwin-x64@16.5.2'
+  - '@next/swc-linux-arm64-gnu@16.5.2'
+  - '@next/swc-linux-arm64-musl@16.5.2'
+  - '@next/swc-linux-x64-gnu@16.5.2'
+  - '@next/swc-linux-x64-musl@16.5.2'
+  - '@next/swc-win32-arm64-msvc@16.5.2'
+  - '@next/swc-win32-x64-msvc@16.5.2'
 minimumReleaseAge: 10080
 minimumReleaseAgeIgnoreMissingTime: false
 trustLockfile: false
