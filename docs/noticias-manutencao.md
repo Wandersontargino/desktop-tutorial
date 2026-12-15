@@ -52,3 +52,41 @@ de incluir.
 Nesta entrega, receber = ver as notícias dentro do Portal (a seção é o
 canal). O disparo em massa (WhatsApp/e-mail) NÃO foi construído — o
 projeto está em `docs/noticias-envio-proximo-passo.md`.
+
+## 5. Sincronização com o Feed (escopo novo, 15/12/2026)
+
+Decisão do dono (15/12/2026): TUDO do Feed vai para o portal, sem
+filtro por categoria. Isso substitui o escopo antigo ("só energia
+solar e mercado elétrico"). Backfill feito em 15/12/2026: 25 itens
+externa() das unidades de 13, 14 e 15/12/2026 (uma unidade da lista
+— vaga "Pioneiro abre auxiliar administrativo" — tinha sido apagada
+do Feed e ficou fora).
+
+Rotina para manter o feed em dia (manual até a automação existir):
+
+1. Ler as unidades novas do Feed (`feed.unit_list` + `feed.unit_get`
+   para o corpo completo e o link da fonte).
+2. Para cada unidade, adicionar um item `externa(id, label, título,
+   resumo, fonte, data, url)` em `lib/news.ts`:
+   - `id`: `feed-<assunto-curto>`, único.
+   - `label`: a categoria da unidade (ex.: "Energia solar",
+     "Futebol", "Finanças pessoais").
+   - `title`: o título da unidade, sem reescrever.
+   - `summary`: 1–2 frases, pode reaproveitar o texto da unidade
+     (conteúdo do próprio Wanderson).
+   - `source`: o nome do veículo do link da fonte.
+   - `date`: o dia em que a unidade saiu no Feed (DD/MM/AAAA) —
+     nunca inventar outra data.
+   - `url`: o link https exato extraído da unidade — nunca inventar.
+3. Dedupe por URL/título antes de adicionar; pule unidades apagadas
+   do Feed e itens já representados no portal.
+4. Itens "coopsun" continuam exigindo link em VERIFIED_HUB_URLS —
+   nesta rotina só entram itens externa().
+5. Se a data mais recente mudar, atualizar a asserção
+   `feed[0].date` em `tests/public-portal.test.mjs`.
+6. Rodar os testes (`pnpm test tests/public-portal.test.mjs`) e
+   deployar via wrapper.
+
+Próximo passo (não construído): sincronização automática diária —
+um cron que lê as unidades novas do Feed todo dia e abre a mesma
+rotina acima sem intervenção manual.

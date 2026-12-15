@@ -311,7 +311,7 @@ test('notícias: feed com título, resumo, fonte, data e link; nada inventado; "
  const feed=newsFeed();
  const key=(d)=>{const [dd,mm,yyyy]=d.split('/');return `${yyyy}-${mm}-${dd}`;};
  for(let i=1;i<feed.length;i++)assert.ok(key(feed[i-1].date)>=key(feed[i].date),'feed ordenado do mais recente ao mais antigo');
- assert.equal(feed[0].date,'14/12/2026');
+ assert.equal(feed[0].date,'15/12/2026');
  const page=readFileSync(new URL('../app/noticias/page.tsx',import.meta.url),'utf8');
  assert.ok(page.includes('target="_blank"'),'links abrem em nova aba');
 });

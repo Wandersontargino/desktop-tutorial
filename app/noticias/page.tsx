@@ -5,11 +5,12 @@ import {newsFeed} from '@/lib/news';
 
 export const metadata:Metadata={
  title:'Notícias · CoopSun',
- description:'Notícias sobre energia solar e mercado elétrico: os lançamentos da CoopSun e o que sai de oficial sobre o setor.',
+ description:'Notícias do Feed: energia solar, conta de luz, finanças do MEI, futebol, emprego e o dia a dia da semana — os lançamentos da CoopSun e o que sai no Feed.',
 };
 
 // Seção "Notícias" do Portal — feed estilo portal de notícias (manchete +
-// fonte + data + link), só sobre energia solar e mercado elétrico. Atrás
+// fonte + data + link). Escopo desde 15/12/2026, por decisão do dono:
+// TUDO do Feed, sem filtro por categoria. Atrás
 // do portão de cadastro (o mesmo marcador das ferramentas): quem se
 // cadastra recebe as notícias — nesta entrega, receber = ver as notícias
 // dentro do Portal. Disparo em massa (WhatsApp/e-mail) NÃO construído — o
@@ -21,7 +22,7 @@ export default function NoticiasPage(){
   <header className="public-hero public-hero--small">
    <p className="public-eyebrow">CoopSun · Portal</p>
    <h1>Notícias</h1>
-   <p>Energia solar e mercado elétrico: os lançamentos da CoopSun e o que sai de oficial sobre o setor. Quem se cadastra recebe as notícias aqui no Portal.</p>
+   <p>Energia solar, conta de luz, finanças do MEI, futebol, emprego e o dia a dia da semana: os lançamentos da CoopSun e tudo o que sai no Feed. Quem se cadastra recebe as notícias aqui no Portal.</p>
   </header>
   <PortalGated title="Notícias" description="As notícias são para quem está dentro do Portal. Cadastre-se para ler o feed.">
    <section className="public-section" aria-label="Manchete">
