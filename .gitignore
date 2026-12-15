@@ -54,3 +54,8 @@ yarn-error.log*
 
 # Build-time, server-only source download (never commit the embedded archive)
 /lib/generated/claude-workspace.ts
+
+# Build artifacts gerados a partir de node_modules (nunca commitar)
+/public/ocr/
+/public/pdf-fonts/
+/public/pdf.worker.min.mjs
