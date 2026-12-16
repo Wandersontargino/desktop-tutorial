@@ -541,3 +541,99 @@ test('achado 7: recuperação sem gate e com e-mail divergente é genérica', as
   assert.equal(wrongEmail.status, 403);
   assert.equal(readGate(db).bootstrapId, 'a'.repeat(32));
 });
+
+// Endurecimento dos caminhos de erro (2026-12-16): em emergencyUnlock e
+// recoverCredential, uma falha na devolução da reserva do IP (UPDATE/DELETE
+// de releaseIpAttempt) mascarava como 503 a recusa original (403/409). A
+// devolução agora é melhor esforço nos 3 caminhos de erro: a recusa
+// original é o que volta.
+test('desbloqueio de emergência: sem gate devolve 403 mesmo com a devolução da reserva falhando', async () => {
+  const db = database();
+  const ip = '198.51.100.55';
+  // Linha do IP já existente, como nos testes da troca de PIN e do login.
+  const hashedIp = await tokenHash(`coopsun-auth-ip:${ip}`);
+  db.sql.prepare('INSERT INTO auth_ip_attempts VALUES (?,?,?,?,?)')
+    .run(hashedIp, 0, NOW, 0, NOW);
+  const failingDb = {
+    ...db,
+    prepare: (query) => {
+      if (typeof query === 'string' && query.startsWith('DELETE FROM auth_ip_attempts')) {
+        throw new Error('banco indisponível (simulado)');
+      }
+      return db.prepare(query);
+    },
+  };
+  const result = await emergencyUnlock(failingDb, CONFIG, KIND, {
+    setupSecret: SETUP_SECRET, expectedSetupSecret: SETUP_SECRET, ip, now: NOW,
+  });
+  assert.equal(result.ok, false, 'a recusa continua sendo uma recusa, não um erro de banco');
+  assert.equal(result.status, 403, 'o 403 original é o que volta, não 503');
+});
+
+test('recuperação: sem gate devolve 403 mesmo com a devolução da reserva falhando', async () => {
+  const db = database();
+  const ip = '198.51.100.56';
+  const hashedIp = await tokenHash(`coopsun-auth-ip:${ip}`);
+  db.sql.prepare('INSERT INTO auth_ip_attempts VALUES (?,?,?,?,?)')
+    .run(hashedIp, 0, NOW, 0, NOW);
+  const failingDb = {
+    ...db,
+    prepare: (query) => {
+      if (typeof query === 'string' && query.startsWith('DELETE FROM auth_ip_attempts')) {
+        throw new Error('banco indisponível (simulado)');
+      }
+      return db.prepare(query);
+    },
+  };
+  const newHash = await pinHash('739204', 'b'.repeat(64), PIN_ITERATIONS);
+  const result = await recoverCredential(failingDb, CONFIG, KIND, {
+    setupSecret: SETUP_SECRET,
+    expectedSetupSecret: SETUP_SECRET,
+    bootstrap: {
+      salt: 'b'.repeat(64),
+      hash: newHash,
+      id: 'b'.repeat(32),
+      ownerEmail: CONFIG.ownerEmail,
+      iterations: PIN_ITERATIONS,
+    },
+    ip,
+    now: NOW,
+  });
+  assert.equal(result.ok, false, 'a recusa continua sendo uma recusa, não um erro de banco');
+  assert.equal(result.status, 403, 'o 403 original é o que volta, não 503');
+});
+
+test('recuperação: bootstrap já usado devolve 409 mesmo com a devolução da reserva falhando', async () => {
+  const db = database();
+  await seedLegacyGate(db, { bootstrapId: 'a'.repeat(32) });
+  const ip = '198.51.100.57';
+  const hashedIp = await tokenHash(`coopsun-auth-ip:${ip}`);
+  db.sql.prepare('INSERT INTO auth_ip_attempts VALUES (?,?,?,?,?)')
+    .run(hashedIp, 0, NOW, 0, NOW);
+  const failingDb = {
+    ...db,
+    prepare: (query) => {
+      if (typeof query === 'string' && query.startsWith('DELETE FROM auth_ip_attempts')) {
+        throw new Error('banco indisponível (simulado)');
+      }
+      return db.prepare(query);
+    },
+  };
+  const newHash = await pinHash('739204', 'b'.repeat(64), PIN_ITERATIONS);
+  const result = await recoverCredential(failingDb, CONFIG, KIND, {
+    setupSecret: SETUP_SECRET,
+    expectedSetupSecret: SETUP_SECRET,
+    bootstrap: {
+      salt: 'b'.repeat(64),
+      hash: newHash,
+      id: 'a'.repeat(32),
+      ownerEmail: CONFIG.ownerEmail,
+      iterations: PIN_ITERATIONS,
+    },
+    ip,
+    now: NOW,
+  });
+  assert.equal(result.ok, false, 'a recusa continua sendo uma recusa, não um erro de banco');
+  assert.equal(result.status, 409, 'o 409 original é o que volta, não 503');
+  assert.equal(auditRows(db).filter((e) => e.kind === 'bootstrap_recovery_refused').length, 1, 'a recusa foi registrada');
+});

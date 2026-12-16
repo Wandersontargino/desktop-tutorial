@@ -438,3 +438,156 @@ test('primeiro acesso: falha na limpeza da reserva do IP não desfaz a configura
   assert.equal(db.sql.prepare('SELECT COUNT(*) AS n FROM solar_records').get().n, 1, 'o gate foi gravado');
   assert.equal(readGate(db).sessions.length, 1, 'a sessão de admin foi gravada');
 });
+
+// Endurecimento dos caminhos de erro (2026-12-16): em setupCredential, uma
+// falha na devolução da reserva do IP (UPDATE/DELETE de releaseIpAttempt)
+// mascarava como 503 a recusa original (400/409). A devolução agora é
+// melhor esforço nos 4 caminhos de erro: a recusa original é o que volta.
+test('primeiro acesso: credencial fraca devolve 400 mesmo com a devolução da reserva falhando', async () => {
+  const db = database();
+  const ip = '198.51.100.50';
+  // Linha do IP já existente, como nos testes da troca de PIN e do login.
+  const hashedIp = await tokenHash(`coopsun-auth-ip:${ip}`);
+  db.sql.prepare('INSERT INTO auth_ip_attempts VALUES (?,?,?,?,?)')
+    .run(hashedIp, 0, NOW, 0, NOW);
+  const failingDb = {
+    ...db,
+    prepare: (query) => {
+      if (typeof query === 'string' && query.startsWith('DELETE FROM auth_ip_attempts')) {
+        throw new Error('banco indisponível (simulado)');
+      }
+      return db.prepare(query);
+    },
+  };
+  const result = await setupCredential(failingDb, CONFIG, KIND, {
+    email: CONFIG.ownerEmail,
+    credential: '12345',
+    confirmation: '12345',
+    setupSecret: SETUP_SECRET,
+    expectedSetupSecret: SETUP_SECRET,
+    ip,
+    now: NOW,
+  });
+  assert.equal(result.ok, false, 'a recusa continua sendo uma recusa, não um erro de banco');
+  assert.equal(result.status, 400, 'o 400 original é o que volta, não 503');
+});
+
+test('primeiro acesso: confirmação divergente devolve 400 mesmo com a devolução da reserva falhando', async () => {
+  const db = database();
+  const ip = '198.51.100.51';
+  const hashedIp = await tokenHash(`coopsun-auth-ip:${ip}`);
+  db.sql.prepare('INSERT INTO auth_ip_attempts VALUES (?,?,?,?,?)')
+    .run(hashedIp, 0, NOW, 0, NOW);
+  const failingDb = {
+    ...db,
+    prepare: (query) => {
+      if (typeof query === 'string' && query.startsWith('DELETE FROM auth_ip_attempts')) {
+        throw new Error('banco indisponível (simulado)');
+      }
+      return db.prepare(query);
+    },
+  };
+  const result = await setupCredential(failingDb, CONFIG, KIND, {
+    email: CONFIG.ownerEmail,
+    credential: '739204',
+    confirmation: '739205',
+    setupSecret: SETUP_SECRET,
+    expectedSetupSecret: SETUP_SECRET,
+    ip,
+    now: NOW,
+  });
+  assert.equal(result.ok, false, 'a recusa continua sendo uma recusa, não um erro de banco');
+  assert.equal(result.status, 400, 'o 400 original é o que volta, não 503');
+});
+
+test('primeiro acesso: acesso já configurado devolve 409 mesmo com a devolução da reserva falhando', async () => {
+  const db = database();
+  await seedLegacyGate(db);
+  const ip = '198.51.100.52';
+  const hashedIp = await tokenHash(`coopsun-auth-ip:${ip}`);
+  db.sql.prepare('INSERT INTO auth_ip_attempts VALUES (?,?,?,?,?)')
+    .run(hashedIp, 0, NOW, 0, NOW);
+  const failingDb = {
+    ...db,
+    prepare: (query) => {
+      if (typeof query === 'string' && query.startsWith('DELETE FROM auth_ip_attempts')) {
+        throw new Error('banco indisponível (simulado)');
+      }
+      return db.prepare(query);
+    },
+  };
+  const result = await setupCredential(failingDb, CONFIG, KIND, {
+    email: CONFIG.ownerEmail,
+    credential: '739204',
+    confirmation: '739204',
+    setupSecret: SETUP_SECRET,
+    expectedSetupSecret: SETUP_SECRET,
+    ip,
+    now: NOW,
+  });
+  assert.equal(result.ok, false, 'a recusa continua sendo uma recusa, não um erro de banco');
+  assert.equal(result.status, 409, 'o 409 original é o que volta, não 503');
+});
+
+test('primeiro acesso: configurado em outra sessão devolve 409 mesmo com a devolução da reserva falhando', async () => {
+  const db = database();
+  // Linha com o mesmo id do gate mas outro kind: readGateRow não a vê, e o
+  // INSERT conflita na chave — o caminho de corrida que devolve 409.
+  db.sql.prepare('INSERT INTO solar_records VALUES (?,?,?,?,1,?,?)')
+    .run(`admin_${CONFIG.ownerId}`, CONFIG.ownerId, 'outro_kind', '{}', '2026-01-01', '2026-01-01');
+  const ip = '198.51.100.53';
+  const hashedIp = await tokenHash(`coopsun-auth-ip:${ip}`);
+  db.sql.prepare('INSERT INTO auth_ip_attempts VALUES (?,?,?,?,?)')
+    .run(hashedIp, 0, NOW, 0, NOW);
+  const failingDb = {
+    ...db,
+    prepare: (query) => {
+      if (typeof query === 'string' && query.startsWith('DELETE FROM auth_ip_attempts')) {
+        throw new Error('banco indisponível (simulado)');
+      }
+      return db.prepare(query);
+    },
+  };
+  const result = await setupCredential(failingDb, CONFIG, KIND, {
+    email: CONFIG.ownerEmail,
+    credential: '739204',
+    confirmation: '739204',
+    setupSecret: SETUP_SECRET,
+    expectedSetupSecret: SETUP_SECRET,
+    ip,
+    now: NOW,
+  });
+  assert.equal(result.ok, false, 'a recusa continua sendo uma recusa, não um erro de banco');
+  assert.equal(result.status, 409, 'o 409 original é o que volta, não 503');
+});
+
+test('primeiro acesso: credencial fraca devolve 400 mesmo com o UPDATE da devolução falhando', async () => {
+  const db = database();
+  const ip = '198.51.100.54';
+  const hashedIp = await tokenHash(`coopsun-auth-ip:${ip}`);
+  db.sql.prepare('INSERT INTO auth_ip_attempts VALUES (?,?,?,?,?)')
+    .run(hashedIp, 0, NOW, 0, NOW);
+  // A devolução tem dois comandos (UPDATE e DELETE): o teste anterior cobre
+  // o DELETE; este cobre o UPDATE. O upsert da reserva é INSERT, então a
+  // reserva não é afetada pelo filtro.
+  const failingDb = {
+    ...db,
+    prepare: (query) => {
+      if (typeof query === 'string' && query.startsWith('UPDATE auth_ip_attempts')) {
+        throw new Error('banco indisponível (simulado)');
+      }
+      return db.prepare(query);
+    },
+  };
+  const result = await setupCredential(failingDb, CONFIG, KIND, {
+    email: CONFIG.ownerEmail,
+    credential: '12345',
+    confirmation: '12345',
+    setupSecret: SETUP_SECRET,
+    expectedSetupSecret: SETUP_SECRET,
+    ip,
+    now: NOW,
+  });
+  assert.equal(result.ok, false, 'a recusa continua sendo uma recusa, não um erro de banco');
+  assert.equal(result.status, 400, 'o 400 original é o que volta, não 503');
+});
