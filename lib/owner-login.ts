@@ -561,15 +561,37 @@ export async function setupCredential(
     return { ok: false, status: 403, error: 'Não foi possível configurar o acesso.' };
   }
   if (!validNewCredential(input.credential)) {
-    await releaseIpAttempt(db, hashedIp, now);
+    // A devolução da reserva é melhor esforço, como a limpeza pós-sucesso:
+    // se o UPDATE/DELETE falhar (banco indisponível no instante), a reserva
+    // expira sozinha e a recusa original é o que volta — antes desta
+    // correção, um erro aqui virava 503 genérico e mascarava o 400.
+    try {
+      await releaseIpAttempt(db, hashedIp, now);
+    } catch {
+      // Limpeza é registro, não porta: falhar aqui não muda a resposta.
+    }
     return { ok: false, status: 400, error: NEW_CREDENTIAL_MESSAGE };
   }
   if (input.credential !== input.confirmation) {
-    await releaseIpAttempt(db, hashedIp, now);
+    // A devolução da reserva é melhor esforço, como a limpeza pós-sucesso:
+    // se o UPDATE/DELETE falhar, a reserva expira sozinha e a recusa
+    // original é o que volta — antes, um erro aqui virava 503 genérico.
+    try {
+      await releaseIpAttempt(db, hashedIp, now);
+    } catch {
+      // Limpeza é registro, não porta: falhar aqui não muda a resposta.
+    }
     return { ok: false, status: 400, error: 'A confirmação não coincide com a nova credencial.' };
   }
   if (await readGateRow(db, config, kind)) {
-    await releaseIpAttempt(db, hashedIp, now);
+    // A devolução da reserva é melhor esforço, como a limpeza pós-sucesso:
+    // se o UPDATE/DELETE falhar, a reserva expira sozinha e a recusa
+    // original é o que volta — antes, um erro aqui virava 503 genérico.
+    try {
+      await releaseIpAttempt(db, hashedIp, now);
+    } catch {
+      // Limpeza é registro, não porta: falhar aqui não muda a resposta.
+    }
     return { ok: false, status: 409, error: 'O acesso já foi configurado. Faça login com seu PIN ou senha.' };
   }
   const salt = randomToken();
@@ -595,7 +617,14 @@ export async function setupCredential(
     .bind(gateIdFor(config), config.ownerId, kind, JSON.stringify(gate), timestamp, timestamp)
     .first<{ id: string }>();
   if (!inserted) {
-    await releaseIpAttempt(db, hashedIp, now);
+    // A devolução da reserva é melhor esforço, como a limpeza pós-sucesso:
+    // se o UPDATE/DELETE falhar, a reserva expira sozinha e a recusa
+    // original é o que volta — antes, um erro aqui virava 503 genérico.
+    try {
+      await releaseIpAttempt(db, hashedIp, now);
+    } catch {
+      // Limpeza é registro, não porta: falhar aqui não muda a resposta.
+    }
     return { ok: false, status: 409, error: 'O acesso foi configurado em outra sessão. Faça login.' };
   }
   // O acesso já foi configurado neste ponto. A limpeza da reserva do IP é
@@ -647,7 +676,14 @@ export async function emergencyUnlock(
     .first<{ payload: string }>();
   if (!row) {
     // Sem gate não há bloqueio para liberar; a resposta continua genérica.
-    await releaseIpAttempt(db, hashedIp, now);
+    // A devolução da reserva é melhor esforço, como a limpeza pós-sucesso:
+    // se o UPDATE/DELETE falhar, a reserva expira sozinha e a recusa
+    // original é o que volta — antes, um erro aqui virava 503 genérico.
+    try {
+      await releaseIpAttempt(db, hashedIp, now);
+    } catch {
+      // Limpeza é registro, não porta: falhar aqui não muda a resposta.
+    }
     return { ok: false, status: 403, error: 'Não foi possível liberar o acesso.' };
   }
   // O bloqueio já foi liberado neste ponto. A limpeza da reserva do IP é
@@ -691,12 +727,26 @@ export async function recoverCredential(
   }
   const existing = await readGateRow(db, config, kind);
   if (!existing) {
-    await releaseIpAttempt(db, hashedIp, now);
+    // A devolução da reserva é melhor esforço, como a limpeza pós-sucesso:
+    // se o UPDATE/DELETE falhar, a reserva expira sozinha e a recusa
+    // original é o que volta — antes, um erro aqui virava 503 genérico.
+    try {
+      await releaseIpAttempt(db, hashedIp, now);
+    } catch {
+      // Limpeza é registro, não porta: falhar aqui não muda a resposta.
+    }
     return { ok: false, status: 403, error: 'Não foi possível recuperar o acesso.' };
   }
   if (existing.gate.bootstrapId === input.bootstrap.id) {
     await logAuthEvent(db, config, 'bootstrap_recovery_refused', 'Recuperação recusada: código de bootstrap já usado.', hashedIp, now);
-    await releaseIpAttempt(db, hashedIp, now);
+    // A devolução da reserva é melhor esforço, como a limpeza pós-sucesso:
+    // se o UPDATE/DELETE falhar, a reserva expira sozinha e a recusa
+    // original é o que volta — antes, um erro aqui virava 503 genérico.
+    try {
+      await releaseIpAttempt(db, hashedIp, now);
+    } catch {
+      // Limpeza é registro, não porta: falhar aqui não muda a resposta.
+    }
     return { ok: false, status: 409, error: 'Este código de recuperação já foi usado. Gere um novo bootstrap com outro id e tente novamente.' };
   }
   const gate: OwnerGate = {
