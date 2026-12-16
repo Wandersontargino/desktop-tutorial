@@ -493,7 +493,17 @@ export async function changeCredential(
     )
     .first<{ payload: string }>();
   if (!row) return { ok: false, status: 409, error: 'O acesso foi atualizado. Tente novamente.' };
-  await resetIpAttempt(db, await ipHash(input.ip));
+  // A credencial já trocou neste ponto. A limpeza da reserva do IP é
+  // melhor esforço, como o registro de auditoria abaixo: se o DELETE
+  // falhar (banco indisponível no instante), a reserva expira sozinha e
+  // a troca NÃO pode ser relatada como falha — antes desta correção, um
+  // erro aqui virava 503 genérico e o dono achava que a troca não tinha
+  // acontecido, quando na verdade o novo PIN já estava valendo.
+  try {
+    await resetIpAttempt(db, await ipHash(input.ip));
+  } catch {
+    // Limpeza é registro, não porta: falhar aqui não muda a resposta.
+  }
   await logAuthEvent(db, config, 'pin_change', 'Credencial trocada; outras sessões foram encerradas.', hashedIp, now);
   return { ok: true };
 }
