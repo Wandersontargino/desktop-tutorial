@@ -233,6 +233,7 @@ test('achado 3: PIN legado de 4 dígitos autentica e desbloqueia; troca exige pa
     ...over,
   });
   assert.equal((await change({ newCredential: '4321', confirmation: '4321' })).status, 400);
+  assert.equal((await change({ newCredential: '73920', confirmation: '73920' })).status, 400); // fronteira: 5 dígitos
   assert.equal((await change({ currentCredential: '9999' })).status, 403);
   assert.equal((await change({})).ok, true);
   const gate = readGate(db);
@@ -256,6 +257,7 @@ test('achado 3: política de credencial nova e iterações gravadas junto ao has
   assert.equal(validNewCredential('739204'), true);
   assert.equal(validNewCredential('739204815063'), true);
   assert.equal(validNewCredential('1234'), false);
+  assert.equal(validNewCredential('73920'), false); // fronteira: 5 dígitos ainda é curto
   assert.equal(validNewCredential('111111'), false);
   assert.equal(validNewCredential('1234567890123'), false);
   assert.equal(validNewCredential('senha-teste'), true);
