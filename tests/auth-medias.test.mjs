@@ -332,6 +332,74 @@ test('desbloqueio: falha na limpeza da reserva do IP não desfaz o desbloqueio',
   assert.equal(readGate(db).sessions.length, 1, 'a sessão de admin foi gravada');
 });
 
+// Falha análoga à da troca de PIN e do login (2026-12-16): em emergencyUnlock
+// e recoverCredential, uma falha na limpeza pós-sucesso (DELETE da reserva do
+// IP) mascarava como 503 uma operação já concluída — bloqueio liberado ou
+// gate substituído. A limpeza agora é melhor esforço nos dois pontos: mesmo
+// com o DELETE falhando, o sucesso é devolvido.
+test('desbloqueio de emergência: falha na limpeza da reserva do IP não desfaz a liberação', async () => {
+  const db = database();
+  await seedLegacyGate(db, { failures: 5, lockedUntil: NOW + 15 * 60_000 });
+  const ip = '198.51.100.47';
+  // Linha do IP já existente, como nos testes da troca de PIN e do login.
+  const hashedIp = await tokenHash(`coopsun-auth-ip:${ip}`);
+  db.sql.prepare('INSERT INTO auth_ip_attempts VALUES (?,?,?,?,?)')
+    .run(hashedIp, 0, NOW, 0, NOW);
+  const failingDb = {
+    ...db,
+    prepare: (query) => {
+      if (typeof query === 'string' && query.startsWith('DELETE FROM auth_ip_attempts')) {
+        throw new Error('banco indisponível (simulado)');
+      }
+      return db.prepare(query);
+    },
+  };
+  const result = await emergencyUnlock(failingDb, CONFIG, KIND, {
+    setupSecret: SETUP_SECRET, expectedSetupSecret: SETUP_SECRET, ip, now: NOW,
+  });
+  assert.equal(result.ok, true, 'a liberação com o bloqueio já limpo não pode virar erro por causa da limpeza');
+  assert.equal(readGate(db).failures, 0, 'o contador foi zerado');
+  assert.equal(readGate(db).lockedUntil, 0, 'o bloqueio foi liberado');
+  assert.equal(auditRows(db).filter((e) => e.kind === 'emergency_unlock').length, 1, 'o evento foi registrado');
+});
+
+test('recuperação: falha na limpeza da reserva do IP não desfaz a recuperação', async () => {
+  const db = database();
+  await seedLegacyGate(db, { bootstrapId: 'a'.repeat(32) });
+  const ip = '198.51.100.48';
+  // Linha do IP já existente, como nos testes da troca de PIN e do login.
+  const hashedIp = await tokenHash(`coopsun-auth-ip:${ip}`);
+  db.sql.prepare('INSERT INTO auth_ip_attempts VALUES (?,?,?,?,?)')
+    .run(hashedIp, 0, NOW, 0, NOW);
+  const failingDb = {
+    ...db,
+    prepare: (query) => {
+      if (typeof query === 'string' && query.startsWith('DELETE FROM auth_ip_attempts')) {
+        throw new Error('banco indisponível (simulado)');
+      }
+      return db.prepare(query);
+    },
+  };
+  const newHash = await pinHash('739204', 'b'.repeat(64), PIN_ITERATIONS);
+  const result = await recoverCredential(failingDb, CONFIG, KIND, {
+    setupSecret: SETUP_SECRET,
+    expectedSetupSecret: SETUP_SECRET,
+    bootstrap: {
+      salt: 'b'.repeat(64),
+      hash: newHash,
+      id: 'b'.repeat(32),
+      ownerEmail: CONFIG.ownerEmail,
+      iterations: PIN_ITERATIONS,
+    },
+    ip,
+    now: NOW,
+  });
+  assert.equal(result.ok, true, 'a recuperação com o gate já substituído não pode virar erro por causa da limpeza');
+  assert.equal(readGate(db).bootstrapId, 'b'.repeat(32), 'o gate foi substituído');
+  assert.equal((await login(db, '739204', '198.51.100.49')).ok, true, 'o PIN do bootstrap entra');
+  assert.equal(auditRows(db).filter((e) => e.kind === 'bootstrap_recovery').length, 1, 'o evento foi registrado');
+});
+
 test('achado 6: leitura sem admin não devolve cadastro nem texto da conta', () => {
   const p = (changes = {}) => ({ ...structuredClone(DEFAULT_INPUT), ...changes });
   const original = p({

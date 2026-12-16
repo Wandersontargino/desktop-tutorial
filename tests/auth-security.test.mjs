@@ -6,6 +6,7 @@ import {
   LEGACY_PIN_ITERATIONS,
   PIN_ITERATIONS,
   pinHash,
+  tokenHash,
   validCredential,
   validNewCredential,
 } from '../lib/admin-pin.ts';
@@ -400,4 +401,40 @@ test('ressalva 2: fraca é recusada na definição e na troca, com mensagem clar
   assert.equal(readGate(db).hash, hashBefore, 'troca recusada não altera a credencial');
   assert.equal((await change('cavalo-bateria-grampo')).ok, true);
   assert.equal((await login(db, 'cavalo-bateria-grampo', '203.0.113.46')).ok, true);
+});
+
+// Falha análoga à da troca de PIN e do login (2026-12-16): em setupCredential,
+// uma falha na limpeza pós-sucesso (DELETE da reserva do IP) mascarava como
+// 503 uma configuração cujo acesso já tinha sido criado. A limpeza agora é
+// melhor esforço: mesmo com o DELETE falhando, o sucesso é devolvido.
+test('primeiro acesso: falha na limpeza da reserva do IP não desfaz a configuração', async () => {
+  const db = database();
+  const ip = '198.51.100.46';
+  // Linha do IP já existente, como nos testes da troca de PIN e do login.
+  const hashedIp = await tokenHash(`coopsun-auth-ip:${ip}`);
+  db.sql.prepare('INSERT INTO auth_ip_attempts VALUES (?,?,?,?,?)')
+    .run(hashedIp, 0, NOW, 0, NOW);
+  const failingDb = {
+    ...db,
+    prepare: (query) => {
+      if (typeof query === 'string' && query.startsWith('DELETE FROM auth_ip_attempts')) {
+        throw new Error('banco indisponível (simulado)');
+      }
+      return db.prepare(query);
+    },
+  };
+  const result = await setupCredential(failingDb, CONFIG, KIND, {
+    email: CONFIG.ownerEmail,
+    credential: '739204',
+    confirmation: '739204',
+    setupSecret: SETUP_SECRET,
+    expectedSetupSecret: SETUP_SECRET,
+    ip,
+    now: NOW,
+  });
+  assert.equal(result.ok, true, 'a configuração com o acesso já criado não pode virar erro por causa da limpeza');
+  assert.equal(typeof result.sessionToken, 'string');
+  assert.equal(typeof result.adminToken, 'string');
+  assert.equal(db.sql.prepare('SELECT COUNT(*) AS n FROM solar_records').get().n, 1, 'o gate foi gravado');
+  assert.equal(readGate(db).sessions.length, 1, 'a sessão de admin foi gravada');
 });

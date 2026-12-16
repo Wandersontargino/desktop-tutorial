@@ -598,7 +598,16 @@ export async function setupCredential(
     await releaseIpAttempt(db, hashedIp, now);
     return { ok: false, status: 409, error: 'O acesso foi configurado em outra sessão. Faça login.' };
   }
-  await resetIpAttempt(db, hashedIp);
+  // O acesso já foi configurado neste ponto. A limpeza da reserva do IP é
+  // melhor esforço, como na troca de PIN e no login: se o DELETE falhar
+  // (banco indisponível no instante), a reserva expira sozinha e a
+  // configuração NÃO pode ser relatada como falha — antes desta correção,
+  // um erro aqui virava 503 genérico com o acesso já configurado.
+  try {
+    await resetIpAttempt(db, hashedIp);
+  } catch {
+    // Limpeza é registro, não porta: falhar aqui não muda a resposta.
+  }
   return { ok: true, sessionToken, adminToken };
 }
 
@@ -641,7 +650,16 @@ export async function emergencyUnlock(
     await releaseIpAttempt(db, hashedIp, now);
     return { ok: false, status: 403, error: 'Não foi possível liberar o acesso.' };
   }
-  await resetIpAttempt(db, hashedIp);
+  // O bloqueio já foi liberado neste ponto. A limpeza da reserva do IP é
+  // melhor esforço, como na troca de PIN e no login: se o DELETE falhar
+  // (banco indisponível no instante), a reserva expira sozinha e a
+  // liberação NÃO pode ser relatada como falha — antes desta correção,
+  // um erro aqui virava 503 genérico com o bloqueio já liberado.
+  try {
+    await resetIpAttempt(db, hashedIp);
+  } catch {
+    // Limpeza é registro, não porta: falhar aqui não muda a resposta.
+  }
   await logAuthEvent(db, config, 'emergency_unlock', 'Bloqueio de acesso liberado com o segredo de emergência.', hashedIp, now);
   return { ok: true };
 }
@@ -702,7 +720,16 @@ export async function recoverCredential(
     .bind(JSON.stringify(gate), new Date(now).toISOString(), gateIdFor(config), config.ownerId, kind)
     .first<{ payload: string }>();
   if (!row) return { ok: false, status: 409, error: 'O acesso foi atualizado. Tente novamente.' };
-  await resetIpAttempt(db, hashedIp);
+  // O acesso já foi recuperado neste ponto. A limpeza da reserva do IP é
+  // melhor esforço, como na troca de PIN e no login: se o DELETE falhar
+  // (banco indisponível no instante), a reserva expira sozinha e a
+  // recuperação NÃO pode ser relatada como falha — antes desta correção,
+  // um erro aqui virava 503 genérico com o gate já substituído.
+  try {
+    await resetIpAttempt(db, hashedIp);
+  } catch {
+    // Limpeza é registro, não porta: falhar aqui não muda a resposta.
+  }
   await logAuthEvent(db, config, 'bootstrap_recovery', 'Acesso recuperado com código de bootstrap; todas as sessões foram encerradas.', hashedIp, now);
   return { ok: true };
 }
