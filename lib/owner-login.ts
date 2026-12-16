@@ -400,7 +400,16 @@ export async function attemptLogin(
     { createdAt: now, ipHash: await ipHash(input.ip) },
   );
   if (!done) return { ok: false, status: 403, error: INVALID_LOGIN_MESSAGE };
-  await resetIpAttempt(db, await ipHash(input.ip));
+  // A sessão já nasceu neste ponto. A limpeza da reserva do IP é melhor
+  // esforço, como na troca de PIN: se o DELETE falhar (banco indisponível
+  // no instante), a reserva expira sozinha e o login NÃO pode ser relatado
+  // como falha — antes desta correção, um erro aqui virava 503 genérico
+  // com a sessão já criada.
+  try {
+    await resetIpAttempt(db, await ipHash(input.ip));
+  } catch {
+    // Limpeza é registro, não porta: falhar aqui não muda a resposta.
+  }
   return { ok: true, sessionToken, adminToken };
 }
 
@@ -428,7 +437,16 @@ export async function attemptUnlock(
     { createdAt: now, ipHash: await ipHash(input.ip) },
   );
   if (!done) return { ok: false, status: 403, error: INVALID_PIN_MESSAGE };
-  await resetIpAttempt(db, await ipHash(input.ip));
+  // O desbloqueio já nasceu neste ponto. A limpeza da reserva do IP é
+  // melhor esforço, como na troca de PIN: se o DELETE falhar (banco
+  // indisponível no instante), a reserva expira sozinha e o desbloqueio
+  // NÃO pode ser relatado como falha — antes desta correção, um erro aqui
+  // virava 503 genérico com a sessão já criada.
+  try {
+    await resetIpAttempt(db, await ipHash(input.ip));
+  } catch {
+    // Limpeza é registro, não porta: falhar aqui não muda a resposta.
+  }
   return { ok: true, adminToken };
 }
 

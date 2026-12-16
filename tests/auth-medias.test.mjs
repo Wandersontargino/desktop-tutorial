@@ -10,6 +10,7 @@ import {
 import { isPublicRoute } from '../lib/owner-auth.ts';
 import {
   attemptLogin,
+  attemptUnlock,
   changeCredential,
   emergencyUnlock,
   listSessions,
@@ -278,6 +279,57 @@ test('troca de PIN: falha na limpeza da reserva do IP não desfaz a troca', asyn
   assert.equal(changed.ok, true, 'a troca gravada não pode virar erro por causa da limpeza');
   assert.equal(readGate(db).iterations, PIN_ITERATIONS, 'o novo hash (600 mil iterações) foi gravado');
   assert.equal((await login(db, '739204', '198.51.100.42', NOW + 1000)).ok, true, 'o novo PIN entra');
+});
+
+// Falha análoga à da troca de PIN (2026-12-16): em attemptLogin e
+// attemptUnlock, uma falha na limpeza pós-sucesso (DELETE da reserva do
+// IP) mascarava como 503 um login/desbloqueio cuja sessão já tinha sido
+// criada. A limpeza agora é melhor esforço nos dois pontos: mesmo com o
+// DELETE falhando, o sucesso é devolvido.
+test('login: falha na limpeza da reserva do IP não desfaz o login', async () => {
+  const db = database();
+  await seedLegacyGate(db);
+  const ip = '198.51.100.44';
+  // Linha do IP já existente, como no teste da troca de PIN.
+  const hashedIp = await tokenHash(`coopsun-auth-ip:${ip}`);
+  db.sql.prepare('INSERT INTO auth_ip_attempts VALUES (?,?,?,?,?)')
+    .run(hashedIp, 0, NOW, 0, NOW);
+  const failingDb = {
+    ...db,
+    prepare: (query) => {
+      if (typeof query === 'string' && query.startsWith('DELETE FROM auth_ip_attempts')) {
+        throw new Error('banco indisponível (simulado)');
+      }
+      return db.prepare(query);
+    },
+  };
+  const result = await login(failingDb, '1234', ip);
+  assert.equal(result.ok, true, 'o login com a sessão já criada não pode virar erro por causa da limpeza');
+  assert.equal(typeof result.sessionToken, 'string');
+  assert.equal(typeof result.adminToken, 'string');
+  assert.equal(readGate(db).loginSessions.length, 1, 'a sessão de login foi gravada');
+});
+
+test('desbloqueio: falha na limpeza da reserva do IP não desfaz o desbloqueio', async () => {
+  const db = database();
+  await seedLegacyGate(db);
+  const ip = '198.51.100.45';
+  const hashedIp = await tokenHash(`coopsun-auth-ip:${ip}`);
+  db.sql.prepare('INSERT INTO auth_ip_attempts VALUES (?,?,?,?,?)')
+    .run(hashedIp, 0, NOW, 0, NOW);
+  const failingDb = {
+    ...db,
+    prepare: (query) => {
+      if (typeof query === 'string' && query.startsWith('DELETE FROM auth_ip_attempts')) {
+        throw new Error('banco indisponível (simulado)');
+      }
+      return db.prepare(query);
+    },
+  };
+  const result = await attemptUnlock(failingDb, CONFIG, KIND, { credential: '1234', ip, now: NOW });
+  assert.equal(result.ok, true, 'o desbloqueio com a sessão já criada não pode virar erro por causa da limpeza');
+  assert.equal(typeof result.adminToken, 'string');
+  assert.equal(readGate(db).sessions.length, 1, 'a sessão de admin foi gravada');
 });
 
 test('achado 6: leitura sem admin não devolve cadastro nem texto da conta', () => {
